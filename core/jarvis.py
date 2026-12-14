@@ -8,6 +8,7 @@ import re
 import sys
 import unicodedata
 
+import acoes
 import comandos_locais
 import config
 from cerebro import PEDIDO_BRIEFING, Cerebro
@@ -30,6 +31,19 @@ def so_chamou(texto_norm: str) -> bool:
 async def responder(cerebro: Cerebro, texto: str, falar) -> None:
     """Decide quem responde (local, briefing ou Claude) e fala cada trecho."""
     norm = normalizar(texto)
+
+    # Ação esperando "confirma": decidido aqui, pelo que ELE disse, nunca pelo Claude.
+    if acoes.tem_pendente():
+        if acoes.NEGA.search(norm):
+            await falar(f"{acoes.cancelar()} Como quiser, {config.NOME_USUARIO}.")
+            return
+        if acoes.CONFIRMA.search(norm):
+            await falar(f"Confirmado. {await asyncio.to_thread(acoes.confirmar)}")
+            return
+        acoes.cancelar()  # ele pediu outra coisa: a ação antiga não vale mais
+
+    acoes.nova_fala(norm)
+    nota = acoes.tirar_nota()
     if "bom dia" in norm:
         pedido = f'{PEDIDO_BRIEFING}\n(Ele disse: "{texto}")'
     elif so_chamou(norm):
@@ -41,6 +55,8 @@ async def responder(cerebro: Cerebro, texto: str, falar) -> None:
             await falar(local)
             return
         pedido = texto
+    if nota:
+        pedido = f"(Nota do sistema: {nota})\n{pedido}"
     async for trecho in cerebro.perguntar(pedido):
         await falar(trecho)
 

@@ -6,8 +6,10 @@ import httpx
 import psutil
 from claude_agent_sdk import create_sdk_mcp_server, tool
 
+import acoes
 import config
 import google_conta
+import notebook
 
 CODIGOS_CLIMA = {
     0: "céu limpo", 1: "quase limpo", 2: "parcialmente nublado", 3: "nublado",
@@ -102,17 +104,32 @@ async def emails_nao_lidos(args: dict) -> dict:
 
 # Nível 1: reversível ------------------------------------------------------
 
+async def _acao(tipo: str, descricao: str, funcao, *args) -> dict:
+    """Ação com a regra de confirmação (ver acoes.py): ordem direta executa, senão pergunta."""
+    def rodar() -> str:
+        try:
+            return funcao(*args)
+        except PermissionError as erro:
+            return f"Bloqueado: {erro}."
+        except Exception as erro:
+            return f"Não consegui: {erro}"
+    return _texto(await asyncio.to_thread(acoes.executar_ou_pedir, tipo, descricao, rodar))
+
+
+def _abrir_no_pc(app: str) -> str:
+    try:
+        r = httpx.post(f"{config.AGENTE_PC_URL}/abrir", json={"app": app},
+                       headers=_cabecalho_agente(), timeout=8)
+        return r.json().get("resumo", r.text)
+    except httpx.HTTPError as erro:
+        return f"O agente do PC não respondeu ({erro})."
+
+
 @tool("abrir_app_pc",
       "Abre um aplicativo no PC principal. Use um nome da lista que listar_apps_pc devolve.",
       {"app": str})
 async def abrir_app_pc(args: dict) -> dict:
-    try:
-        async with httpx.AsyncClient(timeout=8) as http:
-            r = await http.post(f"{config.AGENTE_PC_URL}/abrir",
-                                json={"app": args["app"]}, headers=_cabecalho_agente())
-            return _texto(r.json().get("resumo", r.text))
-    except httpx.HTTPError as erro:
-        return _texto(f"O agente do PC não respondeu ({erro}).")
+    return await _acao("abrir", f"abrir {args['app']} no PC", _abrir_no_pc, args["app"])
 
 
 @tool("listar_apps_pc", "Lista os aplicativos que o Jarvis tem permissão de abrir no PC.", {})
@@ -125,6 +142,86 @@ async def listar_apps_pc(args: dict) -> dict:
         return _texto(f"O agente do PC não respondeu ({erro}).")
 
 
-TODAS = [clima, status_notebook, status_pc, agenda, emails_nao_lidos, abrir_app_pc, listar_apps_pc]
+# Notebook (Fase 4) ---------------------------------------------------------
+
+@tool("listar_apps_notebook", "Lista os apps instalados que o Jarvis pode abrir no notebook.", {})
+async def listar_apps_notebook(args: dict) -> dict:
+    return _texto(await asyncio.to_thread(notebook.listar_apps))
+
+
+@tool("abrir_app_notebook", "Abre um app no notebook (ex.: Google Chrome, Spotify, Explorador de Arquivos).",
+      {"app": str})
+async def abrir_app_notebook(args: dict) -> dict:
+    return await _acao("abrir", f"abrir {args['app']} no notebook", notebook.abrir_app, args["app"])
+
+
+@tool("fechar_app_notebook", "Fecha um app aberto no notebook (pede para salvar, se for o caso).",
+      {"app": str})
+async def fechar_app_notebook(args: dict) -> dict:
+    return await _acao("fechar", f"fechar {args['app']} no notebook", notebook.fechar_app, args["app"])
+
+
+@tool("volume_notebook", "Volume do notebook. acao: definir (com nivel 0 a 100), aumentar, diminuir ou mudo.",
+      {"type": "object",
+       "properties": {"acao": {"type": "string", "enum": ["definir", "aumentar", "diminuir", "mudo"]},
+                      "nivel": {"type": "integer", "minimum": 0, "maximum": 100}},
+       "required": ["acao"]})
+async def volume_notebook(args: dict) -> dict:
+    acao, nivel = args["acao"], args.get("nivel")
+    desc = f"volume em {nivel}%" if acao == "definir" else f"{acao} o volume"
+    return await _acao("volume", desc, notebook.volume, acao, nivel)
+
+
+@tool("bloquear_tela_notebook", "Bloqueia a tela do notebook.", {})
+async def bloquear_tela_notebook(args: dict) -> dict:
+    return await _acao("bloquear", "bloquear a tela do notebook", notebook.bloquear_tela)
+
+
+@tool("desligar_notebook", "Desliga o notebook em 1 minuto (o próprio Jarvis também desliga).", {})
+async def desligar_notebook(args: dict) -> dict:
+    return await _acao("desligar", "desligar o notebook em um minuto", notebook.desligar, False)
+
+
+@tool("reiniciar_notebook", "Reinicia o notebook em 1 minuto.", {})
+async def reiniciar_notebook(args: dict) -> dict:
+    return await _acao("reiniciar", "reiniciar o notebook em um minuto", notebook.desligar, True)
+
+
+@tool("cancelar_desligamento", "Cancela um desligamento ou reinício agendado do notebook.", {})
+async def cancelar_desligamento(args: dict) -> dict:
+    return _texto(await asyncio.to_thread(notebook.cancelar_desligamento))  # ação segura: sem confirmação
+
+
+@tool("buscar_arquivos",
+      "Procura arquivos e pastas pelo nome em Área de Trabalho, Documentos, Downloads, Imagens, "
+      "Músicas, Vídeos e OneDrive. Devolve os caminhos completos.", {"nome": str})
+async def buscar_arquivos(args: dict) -> dict:
+    return _texto(await asyncio.to_thread(notebook.buscar_arquivos, args["nome"]))
+
+
+@tool("abrir_arquivo", "Abre um arquivo ou pasta no notebook (caminho completo, de buscar_arquivos).",
+      {"caminho": str})
+async def abrir_arquivo(args: dict) -> dict:
+    return await _acao("abrir", f"abrir {args['caminho']}", notebook.abrir_arquivo, args["caminho"])
+
+
+@tool("mover_arquivo", "Move ou renomeia um arquivo/pasta. destino pode ser uma pasta ou o novo caminho completo.",
+      {"origem": str, "destino": str})
+async def mover_arquivo(args: dict) -> dict:
+    return await _acao("mover", f"mover {args['origem']} para {args['destino']}",
+                       notebook.mover_arquivo, args["origem"], args["destino"])
+
+
+@tool("mandar_para_lixeira", "Manda um arquivo ou pasta para a lixeira (recuperável). Apagar de vez é proibido.",
+      {"caminho": str})
+async def mandar_para_lixeira(args: dict) -> dict:
+    return await _acao("lixeira", f"mandar {args['caminho']} para a lixeira",
+                       notebook.mandar_para_lixeira, args["caminho"])
+
+
+TODAS = [clima, status_notebook, status_pc, agenda, emails_nao_lidos, abrir_app_pc, listar_apps_pc,
+         listar_apps_notebook, abrir_app_notebook, fechar_app_notebook, volume_notebook,
+         bloquear_tela_notebook, desligar_notebook, reiniciar_notebook, cancelar_desligamento,
+         buscar_arquivos, abrir_arquivo, mover_arquivo, mandar_para_lixeira]
 SERVIDOR = create_sdk_mcp_server("jarvis", "0.1.0", tools=TODAS)
 NOMES_PERMITIDOS = [f"mcp__jarvis__{t.name}" for t in TODAS]

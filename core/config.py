@@ -1,0 +1,32 @@
+"""Configuração do Jarvis Core, lida do arquivo .env na pasta do projeto."""
+from pathlib import Path
+import os
+
+from dotenv import load_dotenv
+
+RAIZ = Path(__file__).resolve().parent.parent
+load_dotenv(RAIZ / ".env")
+
+# Agente do PC principal (pela rede Tailscale)
+AGENTE_PC_URL = os.getenv("AGENTE_PC_URL", "http://gu:8765").rstrip("/")
+AGENTE_PC_TOKEN = os.getenv("AGENTE_PC_TOKEN", "")
+
+# Modelos do Claude (aliases do Claude Code; usam a sua assinatura Pro)
+MODELO_PADRAO = os.getenv("JARVIS_MODELO", "sonnet")
+
+# Localização para o clima (Jundiaí-SP)
+CIDADE = os.getenv("JARVIS_CIDADE", "Jundiaí")
+LATITUDE = float(os.getenv("JARVIS_LAT", "-23.186"))
+LONGITUDE = float(os.getenv("JARVIS_LON", "-46.884"))
+
+# Azure Speech (usado a partir da Fase 2)
+AZURE_SPEECH_KEY = os.getenv("AZURE_SPEECH_KEY", "")
+AZURE_SPEECH_REGION = os.getenv("AZURE_SPEECH_REGION", "brazilsouth")
+
+NOME_USUARIO = os.getenv("JARVIS_TRATAMENTO", "chefe")
+
+# Voz (Fase 2)
+VOZ = os.getenv("JARVIS_VOZ", "pt-BR-AntonioNeural")
+VOZ_TOM = os.getenv("JARVIS_VOZ_TOM", "-8%")        # mais grave
+VOZ_RITMO = os.getenv("JARVIS_VOZ_RITMO", "-5%")    # um pouco mais pausado
+LIMIAR_WAKE = float(os.getenv("JARVIS_LIMIAR_WAKE", "0.5"))  # 0 a 1; menor = acorda mais fácil

@@ -1,0 +1,128 @@
+"""Ouvido (wake word + transcrição) e boca (voz) do Jarvis.
+
+- Wake word: openWakeWord, modelo "hey_jarvis", rodando offline no notebook.
+- Transcrição: Azure Speech em pt-BR, recebendo também os ~2,5 s ANTES da wake word,
+  para que "Bom dia, Jarvis" e "E aí, Jarvis" cheguem inteiros.
+- Voz: Azure Neural TTS (Antonio por padrão), com tom e ritmo de mordomo.
+"""
+from collections import deque
+from xml.sax.saxutils import escape
+import queue
+import threading
+import time
+
+import azure.cognitiveservices.speech as speechsdk
+import numpy as np
+import sounddevice as sd
+from openwakeword.model import Model
+from openwakeword.utils import download_models
+
+import config
+
+TAXA = 16000          # Hz, mono, 16 bits
+QUADRO = 1280         # 80 ms por quadro (o que o openWakeWord espera)
+PRE_ROLL = 30         # quadros guardados antes da wake word (~2,4 s)
+MAX_FALA_S = 15       # tempo máximo de um pedido
+
+
+def _config_azure() -> speechsdk.SpeechConfig:
+    if not config.AZURE_SPEECH_KEY:
+        raise SystemExit("Falta AZURE_SPEECH_KEY no arquivo .env")
+    cfg = speechsdk.SpeechConfig(subscription=config.AZURE_SPEECH_KEY,
+                                 region=config.AZURE_SPEECH_REGION)
+    cfg.speech_recognition_language = "pt-BR"
+    return cfg
+
+
+class Ouvido:
+    def __init__(self) -> None:
+        print("Carregando a wake word (na primeira vez baixa uns 5 MB)...")
+        download_models(["hey_jarvis"])
+        self._wake = Model(wakeword_models=["hey_jarvis"], inference_framework="onnx")
+        self._fila: queue.Queue[np.ndarray] = queue.Queue()
+        self._antes: deque[np.ndarray] = deque(maxlen=PRE_ROLL)
+        self._stream = sd.InputStream(samplerate=TAXA, channels=1, dtype="int16",
+                                      blocksize=QUADRO, callback=self._chegou_audio)
+        self._stream.start()
+
+    def _chegou_audio(self, dados, quadros, tempo, status) -> None:
+        self._fila.put(dados[:, 0].copy())
+
+    def descartar_audio(self) -> None:
+        """Joga fora o que o microfone captou enquanto o Jarvis falava ou pensava."""
+        while not self._fila.empty():
+            self._fila.get_nowait()
+        self._antes.clear()
+        self._wake.reset()
+
+    def esperar_wake_word(self) -> list[np.ndarray]:
+        """Bloqueia até ouvir "Jarvis"; devolve o áudio dos segundos anteriores."""
+        while True:
+            quadro = self._fila.get()
+            self._antes.append(quadro)
+            nota = max(self._wake.predict(quadro).values())
+            if nota >= config.LIMIAR_WAKE:
+                self._wake.reset()
+                return list(self._antes)
+
+    def transcrever(self, antes: list[np.ndarray], silencio_inicial_ms: int) -> str:
+        """Transcreve um pedido. Devolve "" se ninguém falou."""
+        cfg = _config_azure()
+        cfg.set_property(speechsdk.PropertyId.SpeechServiceConnection_InitialSilenceTimeoutMs,
+                         str(silencio_inicial_ms))
+        cfg.set_property(speechsdk.PropertyId.Speech_SegmentationSilenceTimeoutMs, "800")
+        entrada = speechsdk.audio.PushAudioInputStream()
+        reconhecedor = speechsdk.SpeechRecognizer(
+            speech_config=cfg, audio_config=speechsdk.audio.AudioConfig(stream=entrada))
+
+        resultado: list = []
+        tarefa = threading.Thread(target=lambda: resultado.append(reconhecedor.recognize_once()))
+        for quadro in antes:
+            entrada.write(quadro.tobytes())
+        tarefa.start()
+        limite = time.monotonic() + MAX_FALA_S
+        while tarefa.is_alive() and time.monotonic() < limite:
+            try:
+                entrada.write(self._fila.get(timeout=0.1).tobytes())
+            except queue.Empty:
+                pass
+        entrada.close()
+        tarefa.join(timeout=5)
+
+        if not resultado:
+            return ""
+        r = resultado[0]
+        if r.reason == speechsdk.ResultReason.RecognizedSpeech:
+            return r.text.strip()
+        if r.reason == speechsdk.ResultReason.Canceled:
+            detalhe = r.cancellation_details
+            print(f"[azure] transcrição cancelada: {detalhe.reason} {detalhe.error_details}")
+        return ""
+
+
+class Boca:
+    def __init__(self) -> None:
+        cfg = _config_azure()
+        saida = speechsdk.audio.AudioOutputConfig(use_default_speaker=True)
+        self._sintetizador = speechsdk.SpeechSynthesizer(speech_config=cfg, audio_config=saida)
+
+    def falar(self, texto: str, voz: str | None = None, tom: str | None = None,
+              ritmo: str | None = None) -> None:
+        voz = voz or config.VOZ
+        ssml = (
+            '<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="pt-BR">'
+            f'<voice name="{voz}"><prosody pitch="{tom or config.VOZ_TOM}" '
+            f'rate="{ritmo or config.VOZ_RITMO}">{escape(texto)}</prosody></voice></speak>'
+        )
+        r = self._sintetizador.speak_ssml_async(ssml).get()
+        if r.reason == speechsdk.ResultReason.Canceled:
+            detalhe = r.cancellation_details
+            print(f"[azure] voz falhou: {detalhe.reason} {detalhe.error_details}")
+
+
+def bip() -> None:
+    try:
+        import winsound
+        winsound.Beep(880, 110)
+    except (ImportError, RuntimeError):
+        pass

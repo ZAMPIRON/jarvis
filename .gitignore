@@ -1,0 +1,9 @@
+# Segredos: nunca vão para o Git
+.env
+credenciais_google.json
+token_google.json
+
+# Coisas geradas
+.venv/
+__pycache__/
+*.pyc

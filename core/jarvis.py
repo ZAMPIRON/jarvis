@@ -9,11 +9,14 @@ import sys
 import unicodedata
 
 import queue
+from datetime import datetime
 
 import acoes
 import comandos_locais
 import config
+import habilidades
 import hud
+import memoria
 import servidor_local
 from cerebro import PEDIDO_BRIEFING, Cerebro
 
@@ -38,18 +41,35 @@ async def responder(cerebro: Cerebro, texto: str, falar, no_pc: bool = False) ->
     norm = normalizar(texto)
     hud.pergunta(texto)
     hud.orbe("pensando")
+    memoria.ouviu(texto)
 
     # Ação esperando "confirma": decidido aqui, pelo que ELE disse, nunca pelo Claude.
     if acoes.tem_pendente():
         if acoes.NEGA.search(norm):
             await falar(f"{acoes.cancelar()} Como quiser, {config.NOME_USUARIO}.")
             return
-        if acoes.CONFIRMA.fullmatch(norm):
+        if acoes.confirma(norm):
             await falar(f"Confirmado. {await asyncio.to_thread(acoes.confirmar)}")
             return
         acoes.cancelar()  # ele pediu outra coisa: a ação antiga não vale mais
 
     nota = acoes.tirar_nota()
+
+    # Só a fala DELE aciona isto (não é ferramenta do Claude: e-mail ou página não conseguem).
+    if "nova habilidade" in norm:
+        detalhe = re.split(r"nova habilidade[\s:,.\-]*", texto, maxsplit=1, flags=re.IGNORECASE)[-1]
+        if len(detalhe.split()) < 3:
+            await falar("Diga: nova habilidade, e em seguida o que ela deve fazer.")
+            return
+        await falar("Vou escrever e testar. Um momento.")
+        try:
+            pronta, fala = await habilidades.criar(detalhe)
+        except Exception as erro:
+            pronta, fala = False, f"Não consegui criar agora ({type(erro).__name__}). Nada mudou."
+        if pronta:
+            acoes.executar_ou_pedir("habilidade", "instalar a habilidade nova", habilidades.instalar)
+        await falar(fala)
+        return
     if "bom dia" in norm:
         pedido = f'{PEDIDO_BRIEFING}\n(Ele disse: "{texto}")'
     elif so_chamou(norm):
@@ -66,6 +86,24 @@ async def responder(cerebro: Cerebro, texto: str, falar, no_pc: bool = False) ->
                   "ações sem lugar dito são no PC, onde='pc'.)\n" + pedido)
     if nota:
         pedido = f"(Nota do sistema: {nota})\n{pedido}"
+    async for trecho in cerebro.perguntar(f"{_agora()}\n{pedido}"):
+        await falar(trecho)
+
+
+def _agora() -> str:
+    d = datetime.now()
+    return f"(Nota do sistema: agora é {memoria.DIAS[d.weekday()]}, {d:%Y-%m-%d %H:%M}.)"
+
+
+async def rodar_rotina(cerebro: Cerebro, tarefa: str, falar) -> None:
+    """Rotina disparada pelo relógio. Não passa por responder(): o texto dela nunca vale como
+    "confirma", e apagar ou enviar e-mail continuam esperando ele confirmar."""
+    memoria.esquecer_falas()
+    acoes.cancelar()
+    hud.pergunta(f"Rotina: {tarefa}")
+    hud.orbe("pensando")
+    pedido = (f"{_agora()}\n(Nota do sistema: está na hora de uma rotina que ele criou. Faça e avise "
+              f"em uma frase.)\n{tarefa}")
     async for trecho in cerebro.perguntar(pedido):
         await falar(trecho)
 
@@ -78,16 +116,22 @@ async def modo_texto() -> None:
         print(f"Jarvis: {t}")
         hud.resposta(t)
 
+    loop = asyncio.get_running_loop()
+
     def recado(evento: str, texto: str) -> None:
         if evento == "aviso":
             hud.pergunta("")
             hud.resposta(texto)
-            print(f"\n[aviso do PC] {texto}\nVocê: ", end="", flush=True)
+            print(f"\n[aviso] {texto}\nVocê: ", end="", flush=True)
+        elif evento == "rotina":
+            asyncio.run_coroutine_threadsafe(rodar_rotina(cerebro, texto, imprimir), loop)
         else:
             print("\n[atalho Ctrl+Alt+J: no modo texto é só digitar aqui]\nVocê: ", end="", flush=True)
 
     servidor_local.iniciar(recado)
     hud.iniciar(abrir_tela=False)  # no modo texto o painel fica disponível, sem tela cheia
+    memoria.iniciar_relogio(recado)
+    habilidades.MARCA.unlink(missing_ok=True)  # ligou sem erro: a habilidade nova fica
     print("Jarvis (texto). 'nova conversa' limpa o contexto, 'sair' encerra.\n")
     while True:
         try:
@@ -104,6 +148,8 @@ async def modo_texto() -> None:
             await responder(cerebro, pedido, imprimir)
             hud.orbe("aguardando")
             print()
+        if habilidades.reiniciar:
+            break
     await cerebro.desligar()
 
 
@@ -129,9 +175,11 @@ async def modo_voz() -> None:
 
     servidor_local.iniciar(recado)
     hud.iniciar(abrir_tela=config.ABRIR_HUD)
+    habilidades.MARCA.unlink(missing_ok=True)  # ligou sem erro: a habilidade nova fica
     await falar(f"Jarvis online, {config.NOME_USUARIO}.")
     print('\nDiga "E aí, Jarvis" ou "Bom dia, Jarvis" (ou Ctrl+Alt+J no PC). Ctrl+C encerra.\n')
     ouvido.descartar_audio()
+    memoria.iniciar_relogio(recado)
 
     while True:
         hud.orbe("aguardando")
@@ -144,6 +192,8 @@ async def modo_voz() -> None:
                 if evento == "aviso":
                     hud.pergunta("")
                     await falar(f"{config.NOME_USUARIO.capitalize()}, {texto_recado}")
+                elif evento == "rotina":
+                    await rodar_rotina(cerebro, texto_recado, falar)
                 else:
                     acordou = True
             ouvido.descartar_audio()
@@ -168,6 +218,9 @@ async def modo_voz() -> None:
                 await falar("Contexto limpo.")
             else:
                 await responder(cerebro, texto, falar, no_pc)
+            if habilidades.reiniciar:
+                await cerebro.desligar()
+                return
             ouvido.descartar_audio()
             hud.orbe("ouvindo")
             print("[ouvindo continuação]")
@@ -178,6 +231,11 @@ async def modo_voz() -> None:
 
 
 if __name__ == "__main__":
+    if "--checar" in sys.argv:  # só confere se tudo carrega, inclusive habilidades
+        import ferramentas
+
+        esperadas = {p.stem for p in habilidades.PASTA.glob("*.py")}
+        sys.exit(0 if esperadas <= {t.name for t in ferramentas.TODAS} else 1)
     if sys.platform == "win32":
         sys.stdout.reconfigure(encoding="utf-8")
     try:
@@ -186,3 +244,5 @@ if __name__ == "__main__":
         print("\nJarvis desligado.")
     finally:
         hud.fechar()
+    if habilidades.reiniciar:
+        sys.exit(42)  # o .bat liga de novo

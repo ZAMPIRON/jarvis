@@ -10,24 +10,33 @@ import re
 import time
 from collections.abc import Callable
 
-SEMPRE_CONFIRMA = {"lixeira", "email"}
+SEMPRE_CONFIRMA = {"lixeira", "email", "habilidade"}
 # Só uma resposta curta conta como "confirma" (frase inteira). "Manda pro João em vez da Maria"
 # NÃO confirma: vira um pedido novo e cancela o pendente.
 CONFIRMA = re.compile(
     r"(jarvis )?(sim |ok |isso )?(confirma|confirmo|confirmado|sim|pode|ok|beleza|isso|isso mesmo|"
     r"pode (mandar|enviar|apagar|deletar|ir)|manda|envia|apaga|manda ver|faz isso|pode sim)( jarvis)?")
+# Instalar habilidade exige a palavra "confirma": "sim" ou "ok" não bastam.
+CONFIRMA_FORTE = re.compile(r"(jarvis )?(confirma|confirmo|confirmado)( jarvis)?")
 NEGA = re.compile(r"\b(nao|cancel[ae]r?|deixa pra la|esquece|nem)\b")
 VALIDADE_PENDENTE = 120  # segundos
 
 _pendente: tuple[float, str, Callable[[], str]] | None = None
 _nota: str = ""
+_tipo: str = ""
+
+
+def confirma(texto: str) -> bool:
+    padrao = CONFIRMA_FORTE if _tipo == "habilidade" else CONFIRMA
+    return bool(padrao.fullmatch(texto))
 
 
 def executar_ou_pedir(tipo: str, descricao: str, funcao: Callable[[], str]) -> str:
     """Executa na hora, exceto apagar e enviar e-mail, que ficam esperando o 'confirma'."""
-    global _pendente
+    global _pendente, _tipo
     if tipo not in SEMPRE_CONFIRMA:
         return funcao()
+    _tipo = tipo
     _pendente = (time.monotonic(), descricao, funcao)
     return (f"AINDA NÃO FEITO, precisa de confirmação: {descricao}. Diga ao usuário exatamente o que "
             "vai fazer (num e-mail, leia destinatário, assunto e o texto) e pergunte se ele confirma. "

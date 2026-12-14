@@ -4,6 +4,15 @@ credenciais_google.json
 token_google.json
 token_spotify.json
 google_conectado_em.txt
+credentials.json
+token.json
+*.pem
+*.key
+
+# Memória, lembretes e rotinas (Fase 7): pessoal, nunca vai para o GitHub público
+dados/
+*.db
+*.sqlite
 
 # Perfil do navegador do HUD
 .hud_perfil/

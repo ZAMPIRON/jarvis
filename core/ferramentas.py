@@ -9,6 +9,8 @@ from claude_agent_sdk import create_sdk_mcp_server, tool
 import acoes
 import config
 import google_conta
+import habilidades
+import memoria
 import musica
 import notebook
 import pc
@@ -279,6 +281,63 @@ async def tarefas_pc(args: dict) -> dict:
     return _texto(await asyncio.to_thread(pc.tarefas))
 
 
+# Memória, lembretes e rotinas (Fase 7) -------------------------------------
+
+async def _mem(funcao, *args) -> dict:
+    try:
+        return _texto(await asyncio.to_thread(funcao, *args) or "Nada guardado.")
+    except PermissionError as erro:
+        return _texto(f"Bloqueado: {erro}.")
+
+
+@tool("lembrar", "Guarda na memória de longo prazo algo que ele pediu para lembrar (frase completa).",
+      {"texto": str})
+async def lembrar(args: dict) -> dict:
+    return await _mem(memoria.lembrar, args["texto"])
+
+
+@tool("ver_memorias", "Lista o que está na memória de longo prazo, com o número de cada item.", {})
+async def ver_memorias(args: dict) -> dict:
+    return await _mem(memoria.memorias)
+
+
+@tool("esquecer", "Esquece uma memória pelo número (use ver_memorias).", {"numero": int})
+async def esquecer(args: dict) -> dict:
+    return await _mem(memoria.esquecer, args["numero"])
+
+
+@tool("criar_lembrete", "Lembrete numa data e hora. quando no formato AAAA-MM-DD HH:MM.",
+      {"quando": str, "texto": str})
+async def criar_lembrete(args: dict) -> dict:
+    return await _mem(memoria.criar_lembrete, args["quando"], args["texto"])
+
+
+@tool("criar_rotina",
+      "Rotina que se repete. dias: 0=segunda ... 6=domingo. pedido: o que fazer, como se ele pedisse "
+      "na hora (ex.: 'organize a pasta Downloads do PC').",
+      {"type": "object",
+       "properties": {"dias": {"type": "array", "items": {"type": "integer"}},
+                      "hora": {"type": "string", "description": "HH:MM"},
+                      "pedido": {"type": "string"}},
+       "required": ["dias", "hora", "pedido"]})
+async def criar_rotina(args: dict) -> dict:
+    return await _mem(memoria.criar_rotina, args["dias"], args["hora"], args["pedido"])
+
+
+@tool("ver_lembretes_e_rotinas", "Lista lembretes e rotinas ativos, com os números.", {})
+async def ver_lembretes_e_rotinas(args: dict) -> dict:
+    return await _mem(memoria.agendados)
+
+
+@tool("cancelar_lembrete_ou_rotina", "Cancela um lembrete ou uma rotina pelo número.",
+      {"type": "object",
+       "properties": {"tipo": {"type": "string", "enum": ["lembrete", "rotina"]},
+                      "numero": {"type": "integer"}},
+       "required": ["tipo", "numero"]})
+async def cancelar_lembrete_ou_rotina(args: dict) -> dict:
+    return await _mem(memoria.cancelar, args["tipo"], args["numero"])
+
+
 # Spotify (Fase 4, parte B) ---------------------------------------------------
 
 @tool("spotify_tocar",
@@ -330,6 +389,32 @@ TODAS = [clima, status_notebook, status_pc, agenda, emails_nao_lidos, buscar_con
          listar_apps, abrir_app, fechar_app, volume, bloquear_tela, desligar, cancelar_desligamento,
          abrir_site, buscar_arquivos, abrir_arquivo, mover_arquivo, mandar_para_lixeira,
          aviso_pc, tarefa_pc, tarefas_pc,
+         lembrar, ver_memorias, esquecer, criar_lembrete, criar_rotina,
+         ver_lembretes_e_rotinas, cancelar_lembrete_ou_rotina,
          spotify_tocar, spotify_controlar, spotify_tocando_agora, spotify_dispositivos, spotify_transferir]
+
+# Habilidades criadas por voz (habilidades/*.py)
+_TIPOS = {"texto": "string", "inteiro": "integer", "numero": "number", "simnao": "boolean"}
+
+
+def _ferramenta(h):
+    esquema = {"type": "object", "properties": {n: {"type": _TIPOS[t]} for n, t in h.PARAMETROS.items()}}
+
+    async def chamar(args: dict) -> dict:
+        try:
+            return _texto(str(await asyncio.to_thread(h.executar, args))[:3000])
+        except Exception as erro:
+            return _texto(f"A habilidade {h.NOME} deu erro: {type(erro).__name__}.")
+
+    return tool(h.NOME, h.DESCRICAO, esquema)(chamar)
+
+
+for _h in habilidades.carregar():
+    try:
+        if _h.NOME not in {t.name for t in TODAS}:  # nunca substitui uma ferramenta do Jarvis
+            TODAS.append(_ferramenta(_h))
+    except Exception as erro:
+        print(f"[habilidade] {_h.NOME} ignorada: {erro}")
+
 SERVIDOR = create_sdk_mcp_server("jarvis", "0.1.0", tools=TODAS)
 NOMES_PERMITIDOS = [f"mcp__jarvis__{t.name}" for t in TODAS]

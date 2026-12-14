@@ -94,10 +94,11 @@ def ping() -> dict:
 @app.get("/status", dependencies=[Depends(autorizar)])
 def status() -> dict:
     disco = psutil.disk_usage("C:\\" if sys.platform == "win32" else "/")
-    resumo = (f"PC principal: CPU {psutil.cpu_percent(interval=0.5)}%, "
-              f"memória {psutil.virtual_memory().percent}%, "
+    cpu, mem = psutil.cpu_percent(interval=0.5), psutil.virtual_memory().percent
+    resumo = (f"PC principal: CPU {cpu}%, memória {mem}%, "
               f"disco C: {disco.percent}% usado ({disco.free // 2**30} GB livres).")
-    return {"resumo": resumo}
+    return {"resumo": resumo, "cpu": round(cpu), "memoria": round(mem), "disco": round(disco.percent),
+            "livre_gb": disco.free // 2**30}
 
 
 class PedidoAbrir(BaseModel):
@@ -166,7 +167,7 @@ def nova_tarefa(pedido: PedidoTarefa) -> dict:
 
 @app.get("/tarefas", dependencies=[Depends(autorizar)])
 def listar_tarefas() -> dict:
-    return {"resumo": FILA.resumo()}
+    return {"resumo": FILA.resumo(), "lista": FILA.lista()}
 
 
 @app.get("/limpeza/estimativa", dependencies=[Depends(autorizar)])

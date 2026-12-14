@@ -13,6 +13,7 @@ import queue
 import acoes
 import comandos_locais
 import config
+import hud
 import servidor_local
 from cerebro import PEDIDO_BRIEFING, Cerebro
 
@@ -35,6 +36,8 @@ async def responder(cerebro: Cerebro, texto: str, falar, no_pc: bool = False) ->
     """Decide quem responde (local, briefing ou Claude) e fala cada trecho.
     no_pc: ele chamou pelo atalho Ctrl+Alt+J, então está sentado no PC principal."""
     norm = normalizar(texto)
+    hud.pergunta(texto)
+    hud.orbe("pensando")
 
     # Ação esperando "confirma": decidido aqui, pelo que ELE disse, nunca pelo Claude.
     if acoes.tem_pendente():
@@ -73,14 +76,18 @@ async def modo_texto() -> None:
 
     async def imprimir(t: str) -> None:
         print(f"Jarvis: {t}")
+        hud.resposta(t)
 
     def recado(evento: str, texto: str) -> None:
         if evento == "aviso":
+            hud.pergunta("")
+            hud.resposta(texto)
             print(f"\n[aviso do PC] {texto}\nVocê: ", end="", flush=True)
         else:
             print("\n[atalho Ctrl+Alt+J: no modo texto é só digitar aqui]\nVocê: ", end="", flush=True)
 
     servidor_local.iniciar(recado)
+    hud.iniciar(abrir_tela=False)  # no modo texto o painel fica disponível, sem tela cheia
     print("Jarvis (texto). 'nova conversa' limpa o contexto, 'sair' encerra.\n")
     while True:
         try:
@@ -95,6 +102,7 @@ async def modo_texto() -> None:
             continue
         if pedido:
             await responder(cerebro, pedido, imprimir)
+            hud.orbe("aguardando")
             print()
     await cerebro.desligar()
 
@@ -107,7 +115,10 @@ async def modo_voz() -> None:
 
     async def falar(t: str) -> None:
         print(f"Jarvis: {t}")
+        hud.resposta(t)
+        hud.orbe("falando")
         await asyncio.to_thread(boca.falar, t)
+        hud.orbe("pensando")  # pode vir mais um trecho; quem chamou decide o próximo estado
 
     # Recados do PC chegam numa thread: guardam na fila e interrompem a espera do "Jarvis".
     recados: queue.Queue[tuple[str, str]] = queue.Queue()
@@ -117,11 +128,13 @@ async def modo_voz() -> None:
         ouvido.interromper()
 
     servidor_local.iniciar(recado)
+    hud.iniciar(abrir_tela=config.ABRIR_HUD)
     await falar(f"Jarvis online, {config.NOME_USUARIO}.")
     print('\nDiga "E aí, Jarvis" ou "Bom dia, Jarvis" (ou Ctrl+Alt+J no PC). Ctrl+C encerra.\n')
     ouvido.descartar_audio()
 
     while True:
+        hud.orbe("aguardando")
         antes = await asyncio.to_thread(ouvido.esperar_wake_word)
         no_pc = False
         if antes is None:  # interrompido por um recado do PC
@@ -129,6 +142,7 @@ async def modo_voz() -> None:
             while not recados.empty():
                 evento, texto_recado = recados.get_nowait()
                 if evento == "aviso":
+                    hud.pergunta("")
                     await falar(f"{config.NOME_USUARIO.capitalize()}, {texto_recado}")
                 else:
                     acordou = True
@@ -137,6 +151,7 @@ async def modo_voz() -> None:
                 continue
             antes, no_pc = [], True
         bip()
+        hud.orbe("ouvindo")
         print("[ouvindo]")
         texto = await asyncio.to_thread(ouvido.transcrever, antes, 5000)
 
@@ -154,6 +169,7 @@ async def modo_voz() -> None:
             else:
                 await responder(cerebro, texto, falar, no_pc)
             ouvido.descartar_audio()
+            hud.orbe("ouvindo")
             print("[ouvindo continuação]")
             texto = await asyncio.to_thread(ouvido.transcrever, [], 7000)
 
@@ -168,3 +184,5 @@ if __name__ == "__main__":
         asyncio.run(modo_texto() if "--texto" in sys.argv else modo_voz())
     except KeyboardInterrupt:
         print("\nJarvis desligado.")
+    finally:
+        hud.fechar()

@@ -16,6 +16,16 @@ def _pedir(metodo: str, caminho: str, dados: dict | None = None, tempo: float = 
         return f"O agente do PC não respondeu ({type(erro).__name__}). O PC pode estar desligado."
 
 
+def dados(caminho: str) -> dict | None:
+    """Para o HUD: a resposta inteira do agente (com números), ou None se o PC não responder."""
+    try:
+        r = httpx.get(f"{config.AGENTE_PC_URL}{caminho}", timeout=4,
+                      headers={"Authorization": f"Bearer {config.AGENTE_PC_TOKEN}"})
+        return r.json() if r.status_code == 200 else None
+    except (httpx.HTTPError, ValueError):
+        return None
+
+
 def acao(nome: str, *args) -> str:
     """Mesmas ações do notebook (abrir_app, volume, mover_arquivo...), feitas no PC."""
     return _pedir("POST", "/acao", {"nome": nome, "args": list(args)}, tempo=40)

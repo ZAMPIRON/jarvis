@@ -192,6 +192,22 @@ def tocando_agora() -> str:
     return _com_erros(rodar)
 
 
+def tocando_para_hud() -> dict | None:
+    """Para o HUD: música atual (ou None). Erros viram None: o HUD só esconde o quadro."""
+    try:
+        atual = _sp().current_playback()
+    except Exception:
+        return None
+    if not atual or not atual.get("item"):
+        return None
+    item = atual["item"]
+    duracao = item.get("duration_ms") or 1
+    return {"musica": item["name"],
+            "artista": ", ".join(a["name"] for a in item.get("artists", [])),
+            "dispositivo": atual["device"]["name"], "tocando": atual["is_playing"],
+            "progresso": round(100 * (atual.get("progress_ms") or 0) / duracao)}
+
+
 def listar_dispositivos() -> str:
     def rodar() -> str:
         disps = _dispositivos(_sp())

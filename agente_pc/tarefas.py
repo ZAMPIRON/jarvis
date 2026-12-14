@@ -65,6 +65,11 @@ class Fila:
         return "\n".join(f"#{t.id} {t.descricao}: {t.estado}" + (f" ({t.resultado})" if t.resultado else "")
                          for t in self._tarefas[-8:])
 
+    def lista(self) -> list[dict]:
+        """Para o HUD do notebook: as últimas tarefas, mais recente por último."""
+        return [{"id": t.id, "descricao": t.descricao, "estado": t.estado, "resultado": t.resultado}
+                for t in self._tarefas[-6:]]
+
     def _trabalhar(self) -> None:
         while True:
             with self._tem_trabalho:

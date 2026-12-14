@@ -12,6 +12,9 @@ AGENTE_PC_URL = os.getenv("AGENTE_PC_URL", "http://gu:8765").rstrip("/")
 AGENTE_PC_TOKEN = os.getenv("AGENTE_PC_TOKEN", "")
 # Porta onde o notebook recebe recados do PC (atalho Ctrl+Alt+J e tarefas prontas)
 PORTA_NOTEBOOK = int(os.getenv("JARVIS_PORTA_NOTEBOOK", "8766"))
+# HUD (Fase 6): página em tela cheia, só dentro do notebook. JARVIS_HUD=0 não abre a tela sozinho.
+PORTA_HUD = int(os.getenv("JARVIS_PORTA_HUD", "8767"))
+ABRIR_HUD = os.getenv("JARVIS_HUD", "1") != "0"
 
 # Modelos do Claude (aliases do Claude Code; usam a sua assinatura Pro)
 MODELO_PADRAO = os.getenv("JARVIS_MODELO", "sonnet")

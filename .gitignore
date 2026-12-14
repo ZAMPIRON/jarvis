@@ -3,6 +3,10 @@
 credenciais_google.json
 token_google.json
 token_spotify.json
+google_conectado_em.txt
+
+# Perfil do navegador do HUD
+.hud_perfil/
 
 # Coisas geradas
 .venv/

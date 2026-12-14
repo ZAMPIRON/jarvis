@@ -11,6 +11,7 @@ import config
 import google_conta
 import musica
 import notebook
+import pc
 
 CODIGOS_CLIMA = {
     0: "céu limpo", 1: "quase limpo", 2: "parcialmente nublado", 3: "nublado",
@@ -131,10 +132,30 @@ async def enviar_email(args: dict) -> dict:
     return await _acao("email", desc, google_conta.enviar_email, para, assunto, corpo, resp)
 
 
-# Nível 1: reversível ------------------------------------------------------
+# Ações no notebook ou no PC (Fases 4 e 5) -----------------------------------
+
+ONDE = {"type": "string", "enum": ["notebook", "pc"],
+        "description": "notebook (padrão) ou pc (o PC principal, GU)"}
+
+
+def _esquema(props: dict | None = None, obrigatorios: list[str] | None = None) -> dict:
+    return {"type": "object", "properties": {**(props or {}), "onde": ONDE},
+            "required": obrigatorios or []}
+
+
+def _lugar(args: dict) -> str:
+    return "pc" if args.get("onde") == "pc" else "notebook"
+
+
+def _funcao(args: dict, nome: str):
+    """A mesma ação, feita aqui no notebook ou pedida ao agente do PC."""
+    if _lugar(args) == "pc":
+        return lambda *a: pc.acao(nome, *a)
+    return getattr(notebook, nome)
+
 
 async def _acao(tipo: str, descricao: str, funcao, *args) -> dict:
-    """Ação com a regra de confirmação (ver acoes.py): ordem direta executa, senão pergunta."""
+    """Ação com a regra de confirmação (acoes.py): só lixeira e e-mail esperam o 'confirma'."""
     def rodar() -> str:
         try:
             return funcao(*args)
@@ -145,107 +166,117 @@ async def _acao(tipo: str, descricao: str, funcao, *args) -> dict:
     return _texto(await asyncio.to_thread(acoes.executar_ou_pedir, tipo, descricao, rodar))
 
 
-def _abrir_no_pc(app: str) -> str:
-    try:
-        r = httpx.post(f"{config.AGENTE_PC_URL}/abrir", json={"app": app},
-                       headers=_cabecalho_agente(), timeout=8)
-        return r.json().get("resumo", r.text)
-    except httpx.HTTPError as erro:
-        return f"O agente do PC não respondeu ({erro})."
+async def _no_lugar(tipo: str, args: dict, nome: str, descricao: str, *params) -> dict:
+    return await _acao(tipo, f"{descricao} no {_lugar(args)}", _funcao(args, nome), *params)
 
 
-@tool("abrir_app_pc",
-      "Abre um aplicativo no PC principal. Use um nome da lista que listar_apps_pc devolve.",
-      {"app": str})
-async def abrir_app_pc(args: dict) -> dict:
-    return await _acao("abrir", f"abrir {args['app']} no PC", _abrir_no_pc, args["app"])
+@tool("listar_apps", "Lista os apps instalados que o Jarvis pode abrir.", _esquema())
+async def listar_apps(args: dict) -> dict:
+    return await _no_lugar("ler", args, "listar_apps", "listar apps")
 
 
-@tool("listar_apps_pc", "Lista os aplicativos que o Jarvis tem permissão de abrir no PC.", {})
-async def listar_apps_pc(args: dict) -> dict:
-    try:
-        async with httpx.AsyncClient(timeout=8) as http:
-            r = await http.get(f"{config.AGENTE_PC_URL}/apps", headers=_cabecalho_agente())
-            return _texto("Apps liberados: " + ", ".join(r.json()["apps"]))
-    except httpx.HTTPError as erro:
-        return _texto(f"O agente do PC não respondeu ({erro}).")
+@tool("abrir_app", "Abre um app (ex.: Google Chrome, Spotify, Explorador de Arquivos).",
+      _esquema({"app": {"type": "string"}}, ["app"]))
+async def abrir_app(args: dict) -> dict:
+    return await _no_lugar("abrir", args, "abrir_app", f"abrir {args['app']}", args["app"])
 
 
-# Notebook (Fase 4) ---------------------------------------------------------
-
-@tool("listar_apps_notebook", "Lista os apps instalados que o Jarvis pode abrir no notebook.", {})
-async def listar_apps_notebook(args: dict) -> dict:
-    return _texto(await asyncio.to_thread(notebook.listar_apps))
-
-
-@tool("abrir_app_notebook", "Abre um app no notebook (ex.: Google Chrome, Spotify, Explorador de Arquivos).",
-      {"app": str})
-async def abrir_app_notebook(args: dict) -> dict:
-    return await _acao("abrir", f"abrir {args['app']} no notebook", notebook.abrir_app, args["app"])
+@tool("fechar_app", "Fecha um app aberto (ele pede para salvar, se for o caso).",
+      _esquema({"app": {"type": "string"}}, ["app"]))
+async def fechar_app(args: dict) -> dict:
+    return await _no_lugar("fechar", args, "fechar_app", f"fechar {args['app']}", args["app"])
 
 
-@tool("fechar_app_notebook", "Fecha um app aberto no notebook (pede para salvar, se for o caso).",
-      {"app": str})
-async def fechar_app_notebook(args: dict) -> dict:
-    return await _acao("fechar", f"fechar {args['app']} no notebook", notebook.fechar_app, args["app"])
-
-
-@tool("volume_notebook", "Volume do notebook. acao: definir (com nivel 0 a 100), aumentar, diminuir ou mudo.",
-      {"type": "object",
-       "properties": {"acao": {"type": "string", "enum": ["definir", "aumentar", "diminuir", "mudo"]},
-                      "nivel": {"type": "integer", "minimum": 0, "maximum": 100}},
-       "required": ["acao"]})
-async def volume_notebook(args: dict) -> dict:
+@tool("volume", "Volume do computador. acao: definir (com nivel 0 a 100), aumentar, diminuir ou mudo.",
+      _esquema({"acao": {"type": "string", "enum": ["definir", "aumentar", "diminuir", "mudo"]},
+                "nivel": {"type": "integer", "minimum": 0, "maximum": 100}}, ["acao"]))
+async def volume(args: dict) -> dict:
     acao, nivel = args["acao"], args.get("nivel")
-    desc = f"volume em {nivel}%" if acao == "definir" else f"{acao} o volume"
-    return await _acao("volume", desc, notebook.volume, acao, nivel)
+    return await _no_lugar("volume", args, "volume", f"volume: {acao} {nivel or ''}", acao, nivel)
 
 
-@tool("bloquear_tela_notebook", "Bloqueia a tela do notebook.", {})
-async def bloquear_tela_notebook(args: dict) -> dict:
-    return await _acao("bloquear", "bloquear a tela do notebook", notebook.bloquear_tela)
+@tool("bloquear_tela", "Bloqueia a tela.", _esquema())
+async def bloquear_tela(args: dict) -> dict:
+    return await _no_lugar("bloquear", args, "bloquear_tela", "bloquear a tela")
 
 
-@tool("desligar_notebook", "Desliga o notebook em 1 minuto (o próprio Jarvis também desliga).", {})
-async def desligar_notebook(args: dict) -> dict:
-    return await _acao("desligar", "desligar o notebook em um minuto", notebook.desligar, False)
+@tool("desligar", "Desliga (ou reinicia, com reiniciar=true) em 1 minuto. Desligar o notebook "
+      "desliga o próprio Jarvis.",
+      _esquema({"reiniciar": {"type": "boolean"}}))
+async def desligar(args: dict) -> dict:
+    reiniciar = bool(args.get("reiniciar"))
+    return await _no_lugar("desligar", args, "desligar", "reiniciar" if reiniciar else "desligar", reiniciar)
 
 
-@tool("reiniciar_notebook", "Reinicia o notebook em 1 minuto.", {})
-async def reiniciar_notebook(args: dict) -> dict:
-    return await _acao("reiniciar", "reiniciar o notebook em um minuto", notebook.desligar, True)
-
-
-@tool("cancelar_desligamento", "Cancela um desligamento ou reinício agendado do notebook.", {})
+@tool("cancelar_desligamento", "Cancela um desligamento ou reinício agendado.", _esquema())
 async def cancelar_desligamento(args: dict) -> dict:
-    return _texto(await asyncio.to_thread(notebook.cancelar_desligamento))  # ação segura: sem confirmação
+    return await _no_lugar("desligar", args, "cancelar_desligamento", "cancelar desligamento")
+
+
+@tool("abrir_site", "Abre um site no navegador (ex.: youtube.com).",
+      _esquema({"url": {"type": "string"}}, ["url"]))
+async def abrir_site(args: dict) -> dict:
+    return await _no_lugar("abrir", args, "abrir_site", f"abrir {args['url']}", args["url"])
 
 
 @tool("buscar_arquivos",
       "Procura arquivos e pastas pelo nome em Área de Trabalho, Documentos, Downloads, Imagens, "
-      "Músicas, Vídeos e OneDrive. Devolve os caminhos completos.", {"nome": str})
+      "Músicas, Vídeos e OneDrive. Devolve os caminhos completos.",
+      _esquema({"nome": {"type": "string"}}, ["nome"]))
 async def buscar_arquivos(args: dict) -> dict:
-    return _texto(await asyncio.to_thread(notebook.buscar_arquivos, args["nome"]))
+    return await _no_lugar("ler", args, "buscar_arquivos", f"buscar {args['nome']}", args["nome"])
 
 
-@tool("abrir_arquivo", "Abre um arquivo ou pasta no notebook (caminho completo, de buscar_arquivos).",
-      {"caminho": str})
+@tool("abrir_arquivo", "Abre um arquivo ou pasta (caminho completo, de buscar_arquivos no mesmo lugar).",
+      _esquema({"caminho": {"type": "string"}}, ["caminho"]))
 async def abrir_arquivo(args: dict) -> dict:
-    return await _acao("abrir", f"abrir {args['caminho']}", notebook.abrir_arquivo, args["caminho"])
+    return await _no_lugar("abrir", args, "abrir_arquivo", f"abrir {args['caminho']}", args["caminho"])
 
 
 @tool("mover_arquivo", "Move ou renomeia um arquivo/pasta. destino pode ser uma pasta ou o novo caminho completo.",
-      {"origem": str, "destino": str})
+      _esquema({"origem": {"type": "string"}, "destino": {"type": "string"}}, ["origem", "destino"]))
 async def mover_arquivo(args: dict) -> dict:
-    return await _acao("mover", f"mover {args['origem']} para {args['destino']}",
-                       notebook.mover_arquivo, args["origem"], args["destino"])
+    return await _no_lugar("mover", args, "mover_arquivo", f"mover {args['origem']} para {args['destino']}",
+                           args["origem"], args["destino"])
 
 
 @tool("mandar_para_lixeira", "Manda um arquivo ou pasta para a lixeira (recuperável). Apagar de vez é proibido.",
-      {"caminho": str})
+      _esquema({"caminho": {"type": "string"}}, ["caminho"]))
 async def mandar_para_lixeira(args: dict) -> dict:
-    return await _acao("lixeira", f"mandar {args['caminho']} para a lixeira",
-                       notebook.mandar_para_lixeira, args["caminho"])
+    return await _no_lugar("lixeira", args, "mandar_para_lixeira",
+                           f"mandar {args['caminho']} para a lixeira", args["caminho"])
+
+
+# Só no PC (Fase 5) ---------------------------------------------------------
+
+@tool("aviso_pc", "Mostra um aviso (notificação) na tela do PC principal.", {"texto": str})
+async def aviso_pc(args: dict) -> dict:
+    return _texto(await asyncio.to_thread(pc.aviso, args["texto"]))
+
+
+@tool("tarefa_pc",
+      "Põe uma tarefa demorada na fila do PC principal; ele avisa na tela e o Jarvis fala quando "
+      "terminar. tipo: baixar (url; vai para Downloads), organizar_downloads, compactar (caminho), "
+      "copiar (caminho e destino; destino pode ser HD externo, ex.: E:\\Backup), "
+      "limpeza (apaga temporários antigos; pede confirmação).",
+      {"type": "object",
+       "properties": {"tipo": {"type": "string", "enum": ["baixar", "organizar_downloads", "compactar",
+                                                         "copiar", "limpeza"]},
+                      "url": {"type": "string"}, "caminho": {"type": "string"},
+                      "destino": {"type": "string"}},
+       "required": ["tipo"]})
+async def tarefa_pc(args: dict) -> dict:
+    tipo = args["tipo"]
+    params = (tipo, args.get("url", ""), args.get("caminho", ""), args.get("destino", ""))
+    if tipo == "limpeza":  # apaga de vez (só temporários): sempre com confirmação
+        estimativa = await asyncio.to_thread(pc.estimar_limpeza)
+        return await _acao("lixeira", f"limpar o PC: apagar de vez {estimativa}", pc.nova_tarefa, *params)
+    return await _acao("tarefa", f"tarefa no PC: {tipo}", pc.nova_tarefa, *params)
+
+
+@tool("tarefas_pc", "Mostra as tarefas do PC (na fila, rodando, prontas ou com falha).", {})
+async def tarefas_pc(args: dict) -> dict:
+    return _texto(await asyncio.to_thread(pc.tarefas))
 
 
 # Spotify (Fase 4, parte B) ---------------------------------------------------
@@ -296,10 +327,9 @@ async def spotify_transferir(args: dict) -> dict:
 
 
 TODAS = [clima, status_notebook, status_pc, agenda, emails_nao_lidos, buscar_contato, enviar_email,
-         abrir_app_pc, listar_apps_pc,
-         listar_apps_notebook, abrir_app_notebook, fechar_app_notebook, volume_notebook,
-         bloquear_tela_notebook, desligar_notebook, reiniciar_notebook, cancelar_desligamento,
-         buscar_arquivos, abrir_arquivo, mover_arquivo, mandar_para_lixeira,
+         listar_apps, abrir_app, fechar_app, volume, bloquear_tela, desligar, cancelar_desligamento,
+         abrir_site, buscar_arquivos, abrir_arquivo, mover_arquivo, mandar_para_lixeira,
+         aviso_pc, tarefa_pc, tarefas_pc,
          spotify_tocar, spotify_controlar, spotify_tocando_agora, spotify_dispositivos, spotify_transferir]
 SERVIDOR = create_sdk_mcp_server("jarvis", "0.1.0", tools=TODAS)
 NOMES_PERMITIDOS = [f"mcp__jarvis__{t.name}" for t in TODAS]

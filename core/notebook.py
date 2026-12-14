@@ -1,4 +1,6 @@
-"""Ações no notebook (Fase 4): apps, sistema e arquivos. Cada função devolve uma frase curta.
+"""Ações locais no Windows: apps, sistema, sites e arquivos. Cada função devolve uma frase curta.
+
+Usado no notebook (pelo Jarvis) e no PC (pelo agente_pc, que importa este mesmo arquivo).
 
 Bloqueios fixos (nível 3): WhatsApp, bancos, gerenciadores de senha, terminais e ferramentas de
 disco; arquivos fora da pasta do usuário, AppData, pastas ocultas e segredos do Jarvis; apagar de vez.
@@ -25,7 +27,7 @@ APPS_BLOQUEADOS = re.compile(
     r"whatsapp|banco|itau|bradesco|santander|nubank|caixa|inter\b|c6|sicoob|sicredi|"
     r"senha|password|keepass|bitwarden|1password|lastpass|credencia|"
     r"powershell|prompt de comando|cmd|terminal|regedit|registro|diskpart|"
-    r"gerenciamento (de )?(disco|computador)|formatar|restaura|recupera|redefinir")
+    r"gerenciamento (de )?(disco|computador)|formatar|restaurar|restauracao|recuperacao|redefinir")
 PROCESSOS_PROTEGIDOS = {
     "explorer", "python", "pythonw", "svchost", "csrss", "winlogon", "dwm", "lsass", "services",
     "system", "smss", "wininit", "claude", "node", "tailscale", "tailscaled", "tailscale-ipn",
@@ -208,6 +210,16 @@ def buscar_arquivos(nome: str, maximo: int = 15) -> str:
     if not achados:
         return f"Não achei nada com '{nome}' nas suas pastas."
     return "Encontrei:\n" + "\n".join(achados[:maximo])
+
+
+def abrir_site(url: str) -> str:
+    url = url.strip()
+    if not url.lower().startswith(("http://", "https://")):
+        url = "https://" + url
+    if APPS_BLOQUEADOS.search(normalizar(url)) or "web.whatsapp" in url.lower():
+        return "Esse site é bloqueado para o Jarvis."
+    os.startfile(url)
+    return f"Abrindo {url.split('//', 1)[1].split('/', 1)[0]}."
 
 
 def abrir_arquivo(caminho: str) -> str:

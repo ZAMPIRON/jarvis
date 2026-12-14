@@ -8,9 +8,12 @@ import re
 import sys
 import unicodedata
 
+import queue
+
 import acoes
 import comandos_locais
 import config
+import servidor_local
 from cerebro import PEDIDO_BRIEFING, Cerebro
 
 PALAVRAS_CHAMADA = {"e", "ai", "ei", "hey", "oi", "fala", "jarvis", "ok", "olha"}
@@ -28,8 +31,9 @@ def so_chamou(texto_norm: str) -> bool:
     return set(texto_norm.split()) <= PALAVRAS_CHAMADA
 
 
-async def responder(cerebro: Cerebro, texto: str, falar) -> None:
-    """Decide quem responde (local, briefing ou Claude) e fala cada trecho."""
+async def responder(cerebro: Cerebro, texto: str, falar, no_pc: bool = False) -> None:
+    """Decide quem responde (local, briefing ou Claude) e fala cada trecho.
+    no_pc: ele chamou pelo atalho Ctrl+Alt+J, então está sentado no PC principal."""
     norm = normalizar(texto)
 
     # Ação esperando "confirma": decidido aqui, pelo que ELE disse, nunca pelo Claude.
@@ -54,6 +58,9 @@ async def responder(cerebro: Cerebro, texto: str, falar) -> None:
             await falar(local)
             return
         pedido = texto
+    if no_pc:
+        pedido = ("(Nota do sistema: ele chamou pelo atalho do PC principal e está lá agora; "
+                  "ações sem lugar dito são no PC, onde='pc'.)\n" + pedido)
     if nota:
         pedido = f"(Nota do sistema: {nota})\n{pedido}"
     async for trecho in cerebro.perguntar(pedido):
@@ -67,6 +74,13 @@ async def modo_texto() -> None:
     async def imprimir(t: str) -> None:
         print(f"Jarvis: {t}")
 
+    def recado(evento: str, texto: str) -> None:
+        if evento == "aviso":
+            print(f"\n[aviso do PC] {texto}\nVocê: ", end="", flush=True)
+        else:
+            print("\n[atalho Ctrl+Alt+J: no modo texto é só digitar aqui]\nVocê: ", end="", flush=True)
+
+    servidor_local.iniciar(recado)
     print("Jarvis (texto). 'nova conversa' limpa o contexto, 'sair' encerra.\n")
     while True:
         try:
@@ -95,12 +109,33 @@ async def modo_voz() -> None:
         print(f"Jarvis: {t}")
         await asyncio.to_thread(boca.falar, t)
 
+    # Recados do PC chegam numa thread: guardam na fila e interrompem a espera do "Jarvis".
+    recados: queue.Queue[tuple[str, str]] = queue.Queue()
+
+    def recado(evento: str, texto: str) -> None:
+        recados.put((evento, texto))
+        ouvido.interromper()
+
+    servidor_local.iniciar(recado)
     await falar(f"Jarvis online, {config.NOME_USUARIO}.")
-    print('\nDiga "E aí, Jarvis" ou "Bom dia, Jarvis". Ctrl+C encerra.\n')
+    print('\nDiga "E aí, Jarvis" ou "Bom dia, Jarvis" (ou Ctrl+Alt+J no PC). Ctrl+C encerra.\n')
     ouvido.descartar_audio()
 
     while True:
         antes = await asyncio.to_thread(ouvido.esperar_wake_word)
+        no_pc = False
+        if antes is None:  # interrompido por um recado do PC
+            acordou = False
+            while not recados.empty():
+                evento, texto_recado = recados.get_nowait()
+                if evento == "aviso":
+                    await falar(f"{config.NOME_USUARIO.capitalize()}, {texto_recado}")
+                else:
+                    acordou = True
+            ouvido.descartar_audio()
+            if not acordou:
+                continue
+            antes, no_pc = [], True
         bip()
         print("[ouvindo]")
         texto = await asyncio.to_thread(ouvido.transcrever, antes, 5000)
@@ -117,7 +152,7 @@ async def modo_voz() -> None:
                 await cerebro.nova_conversa()
                 await falar("Contexto limpo.")
             else:
-                await responder(cerebro, texto, falar)
+                await responder(cerebro, texto, falar, no_pc)
             ouvido.descartar_audio()
             print("[ouvindo continuação]")
             texto = await asyncio.to_thread(ouvido.transcrever, [], 7000)

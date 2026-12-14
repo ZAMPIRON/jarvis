@@ -31,7 +31,12 @@ Plano completo: https://claude.ai/artifact/9sStwxuKZRh6QHQ8syeL1r
 - `core/acoes.py`: regra de confirmação (`SEMPRE_CONFIRMA` = lixeira e email; ação pendente; "confirma"/"não").
 - `core/notebook.py`: ações no notebook (apps pelo menu Iniciar, volume, bloquear, desligar/reiniciar em 1 min, buscar/abrir/mover arquivos, lixeira) e os bloqueios de nível 3. Arquivos só dentro da pasta do usuário, fora de AppData, ocultos e da pasta do Jarvis.
 - `core/musica.py`: Spotify Web API (spotipy, login PKCE só com `SPOTIFY_CLIENT_ID` no `.env`; redirect `http://127.0.0.1:8888/callback`). Login com `conectar_spotify.bat`; segredo em `token_spotify.json`. Sem Spotify aberto, abre o do PC pelo agente. Ferramentas `spotify_*`.
-- `agente_pc/agente.py`: FastAPI no PC, só aceita a rede Tailscale (100.64.0.0/10) com token Bearer; só abre apps de `apps.json`.
+- `core/pc.py`: cliente do agente do PC. As ferramentas de ação têm `onde` = notebook (padrão) ou pc; no PC rodam as mesmas funções de `core/notebook.py` (via `/acao`, só nomes da lista `ACOES`).
+- `core/servidor_local.py`: o notebook recebe recados do PC na porta 8766 (Tailscale + token): `/acordar` (atalho Ctrl+Alt+J, acorda o Jarvis como se dissesse "Jarvis") e `/aviso` (tarefa pronta, o Jarvis fala).
+- `agente_pc/agente.py`: FastAPI no PC (porta 8765), só aceita a rede Tailscale (100.64.0.0/10) com token Bearer. Endpoints `/acao`, `/abrir` (apps.json e depois menu Iniciar), `/aviso`, `/tarefas`, `/limpeza/estimativa`, `/status`. Registra Ctrl+Alt+J. Importa `core/notebook.py`.
+- `agente_pc/tarefas.py`: fila em segundo plano (uma por vez): baixar, organizar Downloads (registro em `_jarvis_organizacao.txt`), compactar, copiar (aceita HD externo), limpeza de temporários (>2 dias; única exceção ao "apagar de vez", sempre com confirmação). Ao terminar: aviso na tela do PC + fala no notebook.
+- `agente_pc/avisos.py`: notificações do Windows via PowerShell (texto por variável de ambiente).
+- Atualizar o PC: `atualizar_pc.bat` (git pull do GitHub + pip).
 - `.env`: configuração (ver `.env.exemplo`).
 
 ## Fases
@@ -39,14 +44,13 @@ Plano completo: https://claude.ai/artifact/9sStwxuKZRh6QHQ8syeL1r
 1. Fundação, conversa por texto: **feita e funcionando**.
 2. Voz: **feita e funcionando**. Voz escolhida: opção 1 (a padrão: Antonio, tom -8%, ritmo -5%).
 3. Briefing completo: **feita e funcionando**. App OAuth em modo teste (o Google recusou publicar com github.com como domínio): o token vence a cada 7 dias, e aí é só rodar `conectar_google.bat`. Política de privacidade em `PRIVACIDADE.md` no GitHub. Gmail e Google Agenda (OAuth, Gmail só leitura no início; conta Gmail principal dele), resumo dos e-mails importantes.
-4. **Feita e funcionando** (apps, sistema, arquivos, Spotify e envio de e-mail com confirmação, todos testados).
-5. **Em andamento.** Ações no notebook: apps, Spotify (ele tem Premium; Spotify Web API), arquivos, sistema, confirmação por voz para nível 2.
-5. Agente do PC ampliado: fila de tarefas em segundo plano, avisos na tela do PC, atalho Ctrl+Alt+J, mais ferramentas.
+4. **Feita e funcionando** (apps, sistema, arquivos, Spotify e envio de e-mail com confirmação, todos testados). Ações no notebook: apps, Spotify (ele tem Premium; Spotify Web API), arquivos, sistema.
+5. **Em andamento** (código pronto e testado no notebook; falta instalar no PC e testar). Agente do PC ampliado: fila de tarefas em segundo plano, avisos na tela do PC, atalho Ctrl+Alt+J (escolha dele: acordar o Jarvis), mesmas ações do notebook no PC.
 6. HUD em tela cheia no notebook: React + Vite + Tauri, orbe animado, clima, agenda, e-mails, medidores das duas máquinas. Começar por uma maquete para ele aprovar.
 7. Memória de longo prazo (SQLite), lembretes, rotinas, manutenção noturna, wake word treinada com a voz dele.
 
 ## Como testar
 
 - Notebook: `iniciar_jarvis.bat` (voz), `iniciar_jarvis_texto.bat` (texto), `testar_voz.bat`, `conectar_google.bat` (login Google; refazer se a permissão vencer).
-- PC: `iniciar_agente_pc.bat`.
+- PC: `iniciar_agente_pc.bat`; para atualizar, `atualizar_pc.bat` (depois do push do `main`).
 - Depois de mudar código, rodar `.venv\Scripts\python -m py_compile core\*.py` e testar no modo texto antes do modo voz.

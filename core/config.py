@@ -10,6 +10,8 @@ load_dotenv(RAIZ / ".env")
 # Agente do PC principal (pela rede Tailscale)
 AGENTE_PC_URL = os.getenv("AGENTE_PC_URL", "http://gu:8765").rstrip("/")
 AGENTE_PC_TOKEN = os.getenv("AGENTE_PC_TOKEN", "")
+# Porta onde o notebook recebe recados do PC (atalho Ctrl+Alt+J e tarefas prontas)
+PORTA_NOTEBOOK = int(os.getenv("JARVIS_PORTA_NOTEBOOK", "8766"))
 
 # Modelos do Claude (aliases do Claude Code; usam a sua assinatura Pro)
 MODELO_PADRAO = os.getenv("JARVIS_MODELO", "sonnet")

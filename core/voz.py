@@ -41,6 +41,7 @@ class Ouvido:
         self._wake = Model(wakeword_models=["hey_jarvis"], inference_framework="onnx")
         self._fila: queue.Queue[np.ndarray] = queue.Queue()
         self._antes: deque[np.ndarray] = deque(maxlen=PRE_ROLL)
+        self._interrompido = threading.Event()
         self._stream = sd.InputStream(samplerate=TAXA, channels=1, dtype="int16",
                                       blocksize=QUADRO, callback=self._chegou_audio)
         self._stream.start()
@@ -55,10 +56,21 @@ class Ouvido:
         self._antes.clear()
         self._wake.reset()
 
-    def esperar_wake_word(self) -> list[np.ndarray]:
-        """Bloqueia até ouvir "Jarvis"; devolve o áudio dos segundos anteriores."""
+    def interromper(self) -> None:
+        """Faz esperar_wake_word voltar na hora (atalho Ctrl+Alt+J ou aviso do PC)."""
+        self._interrompido.set()
+
+    def esperar_wake_word(self) -> list[np.ndarray] | None:
+        """Bloqueia até ouvir "Jarvis"; devolve o áudio dos segundos anteriores.
+        Devolve None se alguém chamou interromper()."""
         while True:
-            quadro = self._fila.get()
+            if self._interrompido.is_set():
+                self._interrompido.clear()
+                return None
+            try:
+                quadro = self._fila.get(timeout=0.2)
+            except queue.Empty:
+                continue
             self._antes.append(quadro)
             nota = max(self._wake.predict(quadro).values())
             if nota >= config.LIMIAR_WAKE:

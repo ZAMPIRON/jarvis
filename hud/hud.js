@@ -182,6 +182,7 @@ function mostrarMusica(m) {
 function mostrarConversa(e) {
   $("voce").textContent = e.voce || ""; $("voce").hidden = !e.voce;
   $("jarvis").textContent = e.jarvis || ""; $("jarvis").hidden = !e.jarvis;
+  $("conversa").scrollTop = $("conversa").scrollHeight; // resposta longa: mostra o final
 }
 
 function mostrarOrbe(estado) {

@@ -8,6 +8,7 @@
 from collections import deque
 from xml.sax.saxutils import escape
 import queue
+import re
 import threading
 import time
 
@@ -22,7 +23,7 @@ import config
 TAXA = 16000          # Hz, mono, 16 bits
 QUADRO = 1280         # 80 ms por quadro (o que o openWakeWord espera)
 PRE_ROLL = 30         # quadros guardados antes da wake word (~2,4 s)
-MAX_FALA_S = 15       # tempo máximo de um pedido
+MAX_FALA_S = 40       # tempo máximo de um pedido (ele fala com calma)
 
 
 def _config_azure() -> speechsdk.SpeechConfig:
@@ -42,12 +43,23 @@ class Ouvido:
         self._fila: queue.Queue[np.ndarray] = queue.Queue()
         self._antes: deque[np.ndarray] = deque(maxlen=PRE_ROLL)
         self._interrompido = threading.Event()
+        self._pico = 3000.0
         self._stream = sd.InputStream(samplerate=TAXA, channels=1, dtype="int16",
                                       blocksize=QUADRO, callback=self._chegou_audio)
         self._stream.start()
 
     def _chegou_audio(self, dados, quadros, tempo, status) -> None:
-        self._fila.put(dados[:, 0].copy())
+        self._fila.put(self._amplificar(dados[:, 0]))
+
+    def _amplificar(self, quadro: np.ndarray) -> np.ndarray:
+        """Ganho automático: voz baixa ou longe do microfone chega forte na wake word e na Azure.
+        Acompanha o pico da voz com decaimento lento e mira ~45% da escala; o ganho fica entre
+        1x e GANHO_MAX (para não transformar chiado em palavra)."""
+        pico = float(np.abs(quadro).max()) or 1.0
+        self._pico = max(pico, self._pico * 0.995)
+        alvo = 0.45 * 32767
+        ganho = min(config.GANHO_MAX, max(1.0, alvo / max(self._pico, 300.0)))
+        return np.clip(quadro.astype(np.float32) * ganho, -32768, 32767).astype(np.int16)
 
     def descartar_audio(self) -> None:
         """Joga fora o que o microfone captou enquanto o Jarvis falava ou pensava."""
@@ -82,7 +94,7 @@ class Ouvido:
         cfg = _config_azure()
         cfg.set_property(speechsdk.PropertyId.SpeechServiceConnection_InitialSilenceTimeoutMs,
                          str(silencio_inicial_ms))
-        cfg.set_property(speechsdk.PropertyId.Speech_SegmentationSilenceTimeoutMs, "800")
+        cfg.set_property(speechsdk.PropertyId.Speech_SegmentationSilenceTimeoutMs, str(config.PAUSA_FALA_MS))
         entrada = speechsdk.audio.PushAudioInputStream()
         reconhecedor = speechsdk.SpeechRecognizer(
             speech_config=cfg, audio_config=speechsdk.audio.AudioConfig(stream=entrada))
@@ -112,6 +124,11 @@ class Ouvido:
         return ""
 
 
+def _pronuncia(ssml_texto: str) -> str:
+    """Fala "Járvis" (tônica no JÁ), como o Gustavo pronuncia, sem mudar o texto mostrado."""
+    return re.sub(r"\bjarvis\b", '<sub alias="Járvis">Jarvis</sub>', ssml_texto, flags=re.IGNORECASE)
+
+
 class Boca:
     def __init__(self) -> None:
         cfg = _config_azure()
@@ -124,7 +141,7 @@ class Boca:
         ssml = (
             '<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="pt-BR">'
             f'<voice name="{voz}"><prosody pitch="{tom or config.VOZ_TOM}" '
-            f'rate="{ritmo or config.VOZ_RITMO}">{escape(texto)}</prosody></voice></speak>'
+            f'rate="{ritmo or config.VOZ_RITMO}">{_pronuncia(escape(texto))}</prosody></voice></speak>'
         )
         r = self._sintetizador.speak_ssml_async(ssml).get()
         if r.reason == speechsdk.ResultReason.Canceled:

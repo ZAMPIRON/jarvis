@@ -26,7 +26,7 @@ Plano completo: https://claude.ai/artifact/9sStwxuKZRh6QHQ8syeL1r
 - `core/cerebro.py`: Claude Agent SDK, personalidade (mordomo, chama de "chefe", respostas de até 3 frases, sem markdown) e pedido do briefing.
 - `core/ferramentas.py`: ferramentas MCP em processo (`@tool`) que o Claude pode usar. Novas ferramentas entram aqui e em `TODAS`.
 - `core/comandos_locais.py`: respostas instantâneas sem gastar o Pro (hora, data). Preferir regras locais para comandos simples.
-- `core/voz.py`: wake word (openWakeWord `hey_jarvis`, ONNX), transcrição Azure pt-BR com ~2,4 s de áudio antes da wake word, voz Azure (Antonio, tom -8%, ritmo -5%).
+- `core/voz.py`: wake word (openWakeWord `hey_jarvis`, ONNX), transcrição Azure pt-BR com ~2,4 s de áudio antes da wake word, voz Azure (Antonio, tom -8%, ritmo -5%). Pronúncia "Járvis" (tônica no JÁ) via `<sub alias>`. Ganho automático do microfone (até `JARVIS_GANHO_MAX`=6x) e limiar da wake word 0.35, porque ele precisava gritar.
 - `core/google_conta.py`: Google Agenda (leitura) e Gmail (leitura + `gmail.send`, envio só com confirmação) (OAuth app para computador). Login uma vez com `conectar_google.bat`; segredos em `credenciais_google.json` e `token_google.json`. Ferramentas `agenda`, `emails_nao_lidos`, `buscar_contato` e `enviar_email`.
 - `core/acoes.py`: regra de confirmação (`SEMPRE_CONFIRMA` = lixeira e email; ação pendente; "confirma"/"não").
 - `core/notebook.py`: ações no notebook (apps pelo menu Iniciar, volume, bloquear, desligar/reiniciar em 1 min, buscar/abrir/mover arquivos, lixeira) e os bloqueios de nível 3. Arquivos só dentro da pasta do usuário, fora de AppData, ocultos e da pasta do Jarvis.

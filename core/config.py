@@ -38,4 +38,7 @@ VOZ_RITMO = os.getenv("JARVIS_VOZ_RITMO", "-5%")    # um pouco mais pausado
 SPOTIFY_CLIENT_ID = os.getenv("SPOTIFY_CLIENT_ID", "")
 SPOTIFY_DISPOSITIVO = os.getenv("SPOTIFY_DISPOSITIVO", "GU")
 
-LIMIAR_WAKE = float(os.getenv("JARVIS_LIMIAR_WAKE", "0.5"))  # 0 a 1; menor = acorda mais fácil
+LIMIAR_WAKE = float(os.getenv("JARVIS_LIMIAR_WAKE", "0.35"))  # 0 a 1; menor = acorda mais fácil
+GANHO_MAX = float(os.getenv("JARVIS_GANHO_MAX", "6"))  # quanto o microfone pode ser amplificado
+# Quanto silêncio (ms) encerra o pedido. Ele faz pausas para pensar: 800 cortava a frase no meio.
+PAUSA_FALA_MS = int(os.getenv("JARVIS_PAUSA_FALA_MS", "2500"))

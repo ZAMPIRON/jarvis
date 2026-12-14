@@ -6,7 +6,8 @@ import google_conta
 if sys.platform == "win32":
     sys.stdout.reconfigure(encoding="utf-8")
 
-print("Vou abrir o navegador. Entre com seu Gmail principal e permita o acesso (só leitura).")
+print("Vou abrir o navegador. Entre com seu Gmail principal e marque TODAS as permissões")
+print("(ler e-mails, ver agenda e enviar e-mails; enviar só acontece depois do seu 'confirma').")
 print('Se aparecer "O Google não verificou este app", clique em Avançado e depois em "Acessar Jarvis".\n')
 try:
     google_conta.conectar()

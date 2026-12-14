@@ -1,52 +1,37 @@
-"""Regra de confirmação das ações (decidida com o Gustavo na Fase 4).
+"""Regra de confirmação das ações (decidida com o Gustavo na Fase 4, revisão 2).
 
-- Ordem direta dele ("apaga o arquivo X", "abre o Chrome"): executa na hora e avisa.
-- Ação que o Claude decidiu sozinho, sem a ordem com essas palavras: fica pendente e o
-  Jarvis pergunta. Só executa quando ELE disser "confirma". Quem confere é este arquivo,
-  a partir do que ele falou ou digitou; nunca o Claude, nem texto de e-mail ou página.
+- Só pedem "confirma": apagar (mandar para a lixeira) e enviar e-mail.
+- Todo o resto (tocar música, abrir, fechar, volume, mover, desligar...) executa na hora e avisa.
+- A confirmação é conferida aqui, pelo que ELE falou ou digitou; nunca pelo Claude,
+  nem por texto de e-mail ou página.
 - Nível 3 (senhas, bancos, formatar, apagar de vez, WhatsApp) fica bloqueado em notebook.py.
 """
 import re
 import time
 from collections.abc import Callable
 
-# Tipo de ação -> palavras que contam como ordem direta (texto já normalizado, sem acento)
-ORDENS = {
-    "abrir": r"\b(abr[aei]r?|abre|inici[ae]r?|executa|roda|liga o|liga a)\b",
-    "fechar": r"\b(fech[ae]r?|encerr[ae]r?|mata)\b",
-    "volume": r"\b(volume|aument[ae]r?|abaix[ae]r?|diminu[ia]r?|sobe|baixa|mut[ae]r?|mudo|silenci[ae]r?|som)\b",
-    "bloquear": r"\b(bloque(ia|ar|ie)|trav[ae]r?|tranc[ae]r?)\b",
-    "mover": r"\b(mov[ae]r?|move|renome(ia|ar|ie)|muda o nome|transfer[ae]r?)\b",
-    "lixeira": r"\b(apag[ae]r?|apague|delet[ae]r?|exclu[ia]r?|exclui|remov[ae]r?|lixeira)\b",
-    "musica": r"\b(toc[ae]r?|toque|bot[ae]r?|poe|pause|paus[ae]r?|continu[ae]r?|volta|proxima|pul[ae]r?|"
-              r"anterior|aleatori[oa]|spotify|musica|playlist|album|som|volume|passa)\b",
-    "desligar":r"\b(deslig[ae]r?|desligue)\b.*\b(notebook|note|computador|maquina)\b",
-    "reiniciar": r"\b(reinici[ae]r?|reinicie)\b.*\b(notebook|note|computador|maquina)\b",
-}
-CONFIRMA = re.compile(r"\b(confirm[ao]|confirmado|sim|pode|manda ver|faz isso|ok|beleza|isso)\b")
+SEMPRE_CONFIRMA = {"lixeira", "email"}
+# Só uma resposta curta conta como "confirma" (frase inteira). "Manda pro João em vez da Maria"
+# NÃO confirma: vira um pedido novo e cancela o pendente.
+CONFIRMA = re.compile(
+    r"(jarvis )?(sim |ok |isso )?(confirma|confirmo|confirmado|sim|pode|ok|beleza|isso|isso mesmo|"
+    r"pode (mandar|enviar|apagar|deletar|ir)|manda|envia|apaga|manda ver|faz isso|pode sim)( jarvis)?")
 NEGA = re.compile(r"\b(nao|cancel[ae]r?|deixa pra la|esquece|nem)\b")
-VALIDADE_PENDENTE = 90  # segundos
+VALIDADE_PENDENTE = 120  # segundos
 
-_ordens_da_vez: set[str] = set()
 _pendente: tuple[float, str, Callable[[], str]] | None = None
 _nota: str = ""
 
 
-def nova_fala(texto_normalizado: str) -> None:
-    """Chamado a cada pedido do usuário: anota quais ações ele mandou fazer diretamente."""
-    global _ordens_da_vez
-    _ordens_da_vez = {tipo for tipo, padrao in ORDENS.items() if re.search(padrao, texto_normalizado)}
-
-
 def executar_ou_pedir(tipo: str, descricao: str, funcao: Callable[[], str]) -> str:
-    """Executa se for ordem direta; senão deixa pendente e devolve a instrução de perguntar."""
+    """Executa na hora, exceto apagar e enviar e-mail, que ficam esperando o 'confirma'."""
     global _pendente
-    if tipo in _ordens_da_vez:
+    if tipo not in SEMPRE_CONFIRMA:
         return funcao()
     _pendente = (time.monotonic(), descricao, funcao)
-    return (f"AINDA NÃO FEITO, precisa de confirmação: {descricao}. Diga ao usuário em uma frase "
-            "exatamente o que vai fazer e pergunte se ele confirma. Não chame a ferramenta de novo: "
-            "o sistema executa sozinho quando ele disser 'confirma'.")
+    return (f"AINDA NÃO FEITO, precisa de confirmação: {descricao}. Diga ao usuário exatamente o que "
+            "vai fazer (num e-mail, leia destinatário, assunto e o texto) e pergunte se ele confirma. "
+            "Não chame a ferramenta de novo: o sistema executa sozinho quando ele disser 'confirma'.")
 
 
 def tem_pendente() -> bool:
@@ -74,7 +59,8 @@ def confirmar() -> str:
 def cancelar() -> str:
     global _pendente, _nota
     if _pendente:
-        _nota = f"O usuário NÃO confirmou, ação cancelada: {_pendente[1]}."
+        _nota = (f"O usuário NÃO confirmou, ação cancelada: {_pendente[1]}. "
+                 "Se ele pediu uma mudança, faça a nova versão e chame a ferramenta de novo.")
     _pendente = None
     return "Cancelado."
 

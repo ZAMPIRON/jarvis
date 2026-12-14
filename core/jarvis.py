@@ -37,12 +37,11 @@ async def responder(cerebro: Cerebro, texto: str, falar) -> None:
         if acoes.NEGA.search(norm):
             await falar(f"{acoes.cancelar()} Como quiser, {config.NOME_USUARIO}.")
             return
-        if acoes.CONFIRMA.search(norm):
+        if acoes.CONFIRMA.fullmatch(norm):
             await falar(f"Confirmado. {await asyncio.to_thread(acoes.confirmar)}")
             return
         acoes.cancelar()  # ele pediu outra coisa: a ação antiga não vale mais
 
-    acoes.nova_fala(norm)
     nota = acoes.tirar_nota()
     if "bom dia" in norm:
         pedido = f'{PEDIDO_BRIEFING}\n(Ele disse: "{texto}")'

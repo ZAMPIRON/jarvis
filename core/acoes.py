@@ -18,7 +18,9 @@ ORDENS = {
     "bloquear": r"\b(bloque(ia|ar|ie)|trav[ae]r?|tranc[ae]r?)\b",
     "mover": r"\b(mov[ae]r?|move|renome(ia|ar|ie)|muda o nome|transfer[ae]r?)\b",
     "lixeira": r"\b(apag[ae]r?|apague|delet[ae]r?|exclu[ia]r?|exclui|remov[ae]r?|lixeira)\b",
-    "desligar": r"\b(deslig[ae]r?|desligue)\b.*\b(notebook|note|computador|maquina)\b",
+    "musica": r"\b(toc[ae]r?|toque|bot[ae]r?|poe|pause|paus[ae]r?|continu[ae]r?|volta|proxima|pul[ae]r?|"
+              r"anterior|aleatori[oa]|spotify|musica|playlist|album|som|volume|passa)\b",
+    "desligar":r"\b(deslig[ae]r?|desligue)\b.*\b(notebook|note|computador|maquina)\b",
     "reiniciar": r"\b(reinici[ae]r?|reinicie)\b.*\b(notebook|note|computador|maquina)\b",
 }
 CONFIRMA = re.compile(r"\b(confirm[ao]|confirmado|sim|pode|manda ver|faz isso|ok|beleza|isso)\b")

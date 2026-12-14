@@ -32,7 +32,7 @@ PROCESSOS_PROTEGIDOS = {
 }
 EXTENSOES_PROIBIDAS_ABRIR = {".exe", ".bat", ".cmd", ".ps1", ".vbs", ".js", ".msi", ".scr",
                              ".com", ".reg", ".jse", ".wsf", ".hta", ".lnk", ".py"}
-NOMES_SECRETOS = {".env", "credenciais_google.json", "token_google.json"}
+NOMES_SECRETOS = {".env", "credenciais_google.json", "token_google.json", "token_spotify.json"}
 RAIZES_PROTEGIDAS = {CASA / p for p in PASTAS_BUSCA} | {CASA}
 
 

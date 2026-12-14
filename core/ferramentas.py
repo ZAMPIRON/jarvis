@@ -9,6 +9,7 @@ from claude_agent_sdk import create_sdk_mcp_server, tool
 import acoes
 import config
 import google_conta
+import musica
 import notebook
 
 CODIGOS_CLIMA = {
@@ -219,9 +220,57 @@ async def mandar_para_lixeira(args: dict) -> dict:
                        notebook.mandar_para_lixeira, args["caminho"])
 
 
+# Spotify (Fase 4, parte B) ---------------------------------------------------
+
+@tool("spotify_tocar",
+      "Toca no Spotify. tipo: musica, artista, album ou playlist (procura primeiro nas playlists dele). "
+      "dispositivo é opcional (ex.: GU, celular); sem ele, usa o que já está tocando ou abre o Spotify do PC.",
+      {"type": "object",
+       "properties": {"busca": {"type": "string"},
+                      "tipo": {"type": "string", "enum": ["musica", "artista", "album", "playlist"]},
+                      "dispositivo": {"type": "string"}},
+       "required": ["busca", "tipo"]})
+async def spotify_tocar(args: dict) -> dict:
+    busca, tipo = args["busca"], args["tipo"]
+    return await _acao("musica", f"tocar {tipo} {busca} no Spotify", musica.tocar,
+                       busca, tipo, args.get("dispositivo", ""))
+
+
+@tool("spotify_controlar",
+      "Controla o Spotify. acao: pausar, continuar, proxima, anterior, volume (com nivel 0 a 100), "
+      "aleatorio_on, aleatorio_off.",
+      {"type": "object",
+       "properties": {"acao": {"type": "string", "enum": ["pausar", "continuar", "proxima", "anterior",
+                                                          "volume", "aleatorio_on", "aleatorio_off"]},
+                      "nivel": {"type": "integer", "minimum": 0, "maximum": 100}},
+       "required": ["acao"]})
+async def spotify_controlar(args: dict) -> dict:
+    acao, nivel = args["acao"], args.get("nivel")
+    desc = f"volume do Spotify em {nivel}%" if acao == "volume" else f"{acao} no Spotify"
+    return await _acao("musica", desc, musica.controlar, acao, nivel)
+
+
+@tool("spotify_tocando_agora", "Diz o que está tocando no Spotify e onde.", {})
+async def spotify_tocando_agora(args: dict) -> dict:
+    return _texto(await asyncio.to_thread(musica.tocando_agora))
+
+
+@tool("spotify_dispositivos", "Lista onde o Spotify está aberto (PC, celular, notebook).", {})
+async def spotify_dispositivos(args: dict) -> dict:
+    return _texto(await asyncio.to_thread(musica.listar_dispositivos))
+
+
+@tool("spotify_transferir", "Passa a música que está tocando para outro aparelho (ex.: celular, GU).",
+      {"dispositivo": str})
+async def spotify_transferir(args: dict) -> dict:
+    return await _acao("musica", f"passar a música para {args['dispositivo']}",
+                       musica.transferir, args["dispositivo"])
+
+
 TODAS = [clima, status_notebook, status_pc, agenda, emails_nao_lidos, abrir_app_pc, listar_apps_pc,
          listar_apps_notebook, abrir_app_notebook, fechar_app_notebook, volume_notebook,
          bloquear_tela_notebook, desligar_notebook, reiniciar_notebook, cancelar_desligamento,
-         buscar_arquivos, abrir_arquivo, mover_arquivo, mandar_para_lixeira]
+         buscar_arquivos, abrir_arquivo, mover_arquivo, mandar_para_lixeira,
+         spotify_tocar, spotify_controlar, spotify_tocando_agora, spotify_dispositivos, spotify_transferir]
 SERVIDOR = create_sdk_mcp_server("jarvis", "0.1.0", tools=TODAS)
 NOMES_PERMITIDOS = [f"mcp__jarvis__{t.name}" for t in TODAS]

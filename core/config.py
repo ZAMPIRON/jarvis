@@ -29,4 +29,8 @@ NOME_USUARIO = os.getenv("JARVIS_TRATAMENTO", "chefe")
 VOZ = os.getenv("JARVIS_VOZ", "pt-BR-AntonioNeural")
 VOZ_TOM = os.getenv("JARVIS_VOZ_TOM", "-8%")        # mais grave
 VOZ_RITMO = os.getenv("JARVIS_VOZ_RITMO", "-5%")    # um pouco mais pausado
+# Spotify (Fase 4): Client ID do app em developer.spotify.com; dispositivo preferido quando nada toca
+SPOTIFY_CLIENT_ID = os.getenv("SPOTIFY_CLIENT_ID", "")
+SPOTIFY_DISPOSITIVO = os.getenv("SPOTIFY_DISPOSITIVO", "GU")
+
 LIMIAR_WAKE = float(os.getenv("JARVIS_LIMIAR_WAKE", "0.5"))  # 0 a 1; menor = acorda mais fácil

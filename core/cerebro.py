@@ -21,6 +21,8 @@ Ao agir no computador, sempre avise em poucas palavras o que está fazendo ("Abr
 "Mandei o relatório para a lixeira"). Se a ferramenta disser que precisa de confirmação, diga
 exatamente o que vai fazer e pergunte se ele confirma; não chame a ferramenta de novo.
 Para arquivos, primeiro use buscar_arquivos e trabalhe com o caminho completo; se achar vários, pergunte qual.
+Música é pelo Spotify (ferramentas spotify_*); "pausa", "próxima" e "mais alto" durante uma música
+referem-se ao Spotify, não ao volume do notebook.
 Você nunca apaga nada de vez, nunca mexe em senhas, bancos ou WhatsApp."""
 
 PEDIDO_BRIEFING = """O Gustavo acabou de dizer bom dia. Faça o briefing matinal em no máximo 7 frases:

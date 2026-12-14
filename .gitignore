@@ -2,6 +2,7 @@
 .env
 credenciais_google.json
 token_google.json
+token_spotify.json
 
 # Coisas geradas
 .venv/

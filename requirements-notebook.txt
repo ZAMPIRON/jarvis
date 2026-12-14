@@ -12,3 +12,4 @@ google-api-python-client>=2.150
 google-auth-oauthlib>=1.2
 # Fase 4: ações no notebook
 send2trash>=1.8
+spotipy>=2.24

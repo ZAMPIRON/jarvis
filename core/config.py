@@ -60,3 +60,6 @@ AJUDANTE_USUARIO = os.getenv("JARVIS_AJUDANTE_USUARIO", "gustavo")
 AJUDANTE_SENHA = os.getenv("JARVIS_AJUDANTE_SENHA", "")
 # Alerta do limite do Claude Pro (porcentagem)
 LIMITE_ALERTA = int(os.getenv("JARVIS_LIMITE_ALERTA", "80"))
+# Modo noite: volume da voz (Azure: x-soft, soft, medium...) e minutos até voltar a apagar
+NOITE_VOLUME = os.getenv("JARVIS_NOITE_VOLUME", "soft")
+NOITE_VOLTA_MIN = float(os.getenv("JARVIS_NOITE_VOLTA_MIN", "3"))

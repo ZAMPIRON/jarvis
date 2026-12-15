@@ -106,6 +106,15 @@ def _eventos(dias: int) -> list[dict]:
     return [ev for _, ev in eventos]
 
 
+def primeiro_do_dia(dia) -> dict | None:
+    """Primeiro compromisso de um dia (hoje ou amanhã), para a despedida do modo noite."""
+    for ev in _eventos(2):
+        inicio = ev["start"].get("dateTime") or ev["start"].get("date", "")
+        if inicio[:10] == dia.isoformat():
+            return {"hora": _hora(ev["start"]), "titulo": ev.get("summary", "(sem título)")}
+    return None
+
+
 def agenda(dias: int = 1) -> str:
     """Compromissos de hoje (e dos próximos dias, se dias > 1), de todas as agendas visíveis."""
     eventos = _eventos(dias)

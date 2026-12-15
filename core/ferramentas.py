@@ -13,6 +13,7 @@ import google_conta
 import habilidades
 import memoria
 import musica
+import noite
 import notebook
 import pc
 import uso_ia
@@ -402,6 +403,12 @@ async def uso_claude(args: dict) -> dict:
     return _texto(await asyncio.to_thread(uso_ia.texto_falado))
 
 
+@tool("historico_sono", "Que horas ele foi dormir e acordou nas últimas noites (anotado pelo modo noite: "
+      "boa noite e bom dia). noites=1 é a última.", {"noites": int})
+async def historico_sono(args: dict) -> dict:
+    return _texto(await asyncio.to_thread(noite.historico, int(args.get("noites", 1) or 1)))
+
+
 TODAS = [clima, status_notebook, status_pc, agenda, emails_nao_lidos, buscar_contato, enviar_email,
          listar_apps, abrir_app, fechar_app, volume, bloquear_tela, desligar, cancelar_desligamento,
          abrir_site, buscar_arquivos, abrir_arquivo, mover_arquivo, mandar_para_lixeira,
@@ -409,7 +416,7 @@ TODAS = [clima, status_notebook, status_pc, agenda, emails_nao_lidos, buscar_con
          lembrar, ver_memorias, esquecer, criar_lembrete, criar_rotina,
          ver_lembretes_e_rotinas, cancelar_lembrete_ou_rotina,
          spotify_tocar, spotify_controlar, spotify_tocando_agora, spotify_dispositivos, spotify_transferir,
-         prazos_ajudante, uso_claude]
+         prazos_ajudante, uso_claude, historico_sono]
 
 # Habilidades criadas por voz (habilidades/*.py)
 _TIPOS = {"texto": "string", "inteiro": "integer", "numero": "number", "simnao": "boolean"}

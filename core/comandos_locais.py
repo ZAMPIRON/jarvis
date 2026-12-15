@@ -42,12 +42,19 @@ def _prazos(t: str) -> str:
     return ajudante.texto_periodo(dias)
 
 
+def _sono(t: str) -> str:
+    import noite
+    return noite.historico(7 if re.search(r"\b(semana|noites)\b", t) else 1)
+
+
 def _uso(t: str) -> str:
     import uso_ia
     return uso_ia.texto_falado()
 
 
 REGRAS = [
+    # antes do relógio: "que horas eu dormi ontem?" não é "que horas são"
+    (re.compile(r"\b(que horas|quando|a que horas)\b.*\b(dormi|deitei|acordei)\b|\bquanto (tempo )?(eu )?dormi\b"), _sono),
     (re.compile(r"\b(que horas|horas sao|hora agora)\b"), _hora),
     (re.compile(r"\b(que dia e hoje|data de hoje|qual a data)\b"), _data),
     # "quais prazos eu tenho esta semana?" (só pergunta: o Ajudante é só leitura)
@@ -61,5 +68,5 @@ def responder(texto: str) -> str | None:
     t = _normalizar(texto)
     for padrao, acao in REGRAS:
         if padrao.search(t):
-            return acao(t) if acao in (_prazos, _uso) else acao()
+            return acao(t) if acao in (_prazos, _uso, _sono) else acao()
     return None

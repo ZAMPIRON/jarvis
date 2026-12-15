@@ -29,6 +29,8 @@ CSP = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' 
 _trava = threading.Lock()
 _estado: dict = {"orbe": "aguardando", "voce": "", "jarvis": ""}
 _navegador: subprocess.Popen | None = None
+_pausado = threading.Event()   # modo noite: sem tela e sem coleta
+_tela = {"url": "", "abrir": False}
 
 
 # Recados do jarvis.py ------------------------------------------------------
@@ -122,6 +124,9 @@ RITMOS = [(_maquinas, 5), (_spotify_e_tarefas, 15), (_uso_claude, 15), (_google,
 def _coletar_sempre() -> None:
     proxima = {f: 0.0 for f, _ in RITMOS}
     while True:
+        if _pausado.is_set():
+            time.sleep(1)
+            continue
         agora = time.monotonic()
         for funcao, intervalo in RITMOS:
             if agora >= proxima[funcao]:
@@ -162,8 +167,20 @@ class _Pagina(BaseHTTPRequestHandler):
         pass
 
 
-def iniciar(abrir_tela: bool) -> None:
-    """Sobe a coleta e o servidor; com abrir_tela, abre o navegador em tela cheia."""
+def dormir() -> None:
+    """Modo noite: fecha a tela cheia e para de coletar (quase nada de CPU)."""
+    _pausado.set()
+    fechar()
+
+
+def acordar() -> None:
+    _pausado.clear()
+    if _tela["abrir"] and not (_navegador and _navegador.poll() is None):
+        abrir_navegador(_tela["url"])
+
+
+def iniciar(abrir_tela: bool, dormindo: bool = False) -> None:
+    """Sobe a coleta e o servidor; com abrir_tela, abre o navegador em tela cheia (de manhã, se dormindo)."""
     try:
         servidor = ThreadingHTTPServer(("127.0.0.1", config.PORTA_HUD), _Pagina)
     except OSError as erro:
@@ -173,7 +190,10 @@ def iniciar(abrir_tela: bool) -> None:
     threading.Thread(target=_coletar_sempre, daemon=True).start()
     url = f"http://127.0.0.1:{config.PORTA_HUD}/"
     print(f"[hud] painel em {url}")
-    if abrir_tela:
+    _tela.update(url=url, abrir=abrir_tela)
+    if dormindo:
+        _pausado.set()
+    elif abrir_tela:
         abrir_navegador(url)
 
 

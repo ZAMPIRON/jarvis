@@ -9,6 +9,8 @@ import sys
 import unicodedata
 
 import queue
+import threading
+import time
 from datetime import datetime
 
 import acoes
@@ -18,11 +20,12 @@ import config
 import habilidades
 import hud
 import memoria
+import noite
 import servidor_local
 from cerebro import PEDIDO_BRIEFING, Cerebro
 
 PALAVRAS_CHAMADA = {"e", "ai", "ei", "hey", "oi", "fala", "jarvis", "ok", "olha"}
-SAIR = re.compile(r"\b(pode (ir )?dormir|desligar jarvis|encerrar jarvis)\b")
+SAIR = re.compile(r"\b(desligar jarvis|desliga o jarvis|encerrar jarvis|encerra o jarvis)\b")  # "pode dormir" = modo noite
 
 
 def normalizar(texto: str) -> str:
@@ -54,6 +57,16 @@ async def responder(cerebro: Cerebro, texto: str, falar, no_pc: bool = False) ->
             return
         acoes.cancelar()  # ele pediu outra coisa: a ação antiga não vale mais
 
+    # Modo noite, decidido aqui pelo que ele disse (sem gastar o Claude)
+    if noite.pediu_dormir(norm):
+        await falar(await asyncio.to_thread(noite.despedida))
+        await asyncio.to_thread(ir_dormir)
+        return
+    briefing = False
+    if noite.dormindo() and noite.pediu_acordar(norm):
+        await asyncio.to_thread(acordar_de_vez)
+        briefing = True
+
     if (sobre_agua := agua.responder(norm)):  # resolvido aqui, sem gastar o Claude
         await falar(sobre_agua)
         return
@@ -76,7 +89,7 @@ async def responder(cerebro: Cerebro, texto: str, falar, no_pc: bool = False) ->
         await falar(fala)
         return
     origem = "conversa"
-    if "bom dia" in norm:
+    if briefing or "bom dia" in norm:
         pedido = f'{PEDIDO_BRIEFING}\n(Ele disse: "{texto}")'
         origem = "briefing"
     elif so_chamou(norm):
@@ -95,6 +108,31 @@ async def responder(cerebro: Cerebro, texto: str, falar, no_pc: bool = False) ->
         pedido = f"(Nota do sistema: {nota})\n{pedido}"
     async for trecho in cerebro.perguntar(f"{_agora()}\n{pedido}", origem):
         await falar(trecho)
+
+
+def ir_dormir() -> None:
+    """Depois da despedida: anota a hora, cala água e HUD e apaga a tela (sem suspender nem bloquear)."""
+    noite.entrar()
+    hud.dormir()
+    time.sleep(1.5)
+    noite.apagar_tela()
+    print("[noite] modo noite: tela apagada, só escutando 'Jarvis'.")
+
+
+def acordar_de_vez() -> None:
+    noite.sair()
+    noite.ligar_tela()
+    hud.acordar()
+    print("[noite] bom dia: tudo ligado de novo.")
+
+
+async def entregar_guardados(cerebro: Cerebro, falar) -> None:
+    """Lembretes, rotinas e avisos do PC que esperaram a noite passar."""
+    for evento, texto in noite.pegar_guardados():
+        if evento == "rotina":
+            await rodar_rotina(cerebro, texto, falar)
+        else:
+            await falar(f"Durante a noite chegou: {texto}")
 
 
 def _agora() -> str:
@@ -126,6 +164,9 @@ async def modo_texto() -> None:
     loop = asyncio.get_running_loop()
 
     def recado(evento: str, texto: str) -> None:
+        if noite.deixar_para_manha(evento, texto):
+            print(f"\n[noite] guardado para o bom dia: {texto}\nVocê: ", end="", flush=True)
+            return
         if evento == "aviso":
             hud.pergunta("")
             hud.resposta(texto)
@@ -159,6 +200,8 @@ async def modo_texto() -> None:
             continue
         if pedido:
             await responder(cerebro, pedido, imprimir)
+            if not noite.dormindo():
+                await entregar_guardados(cerebro, imprimir)
             hud.orbe("aguardando")
             print()
         if habilidades.reiniciar:
@@ -172,11 +215,12 @@ async def modo_voz() -> None:
     boca, ouvido, cerebro = Boca(), Ouvido(), Cerebro()
     await cerebro.ligar()
 
-    async def falar(t: str) -> None:
+    async def falar(t: str, alto: bool = False) -> None:
         print(f"Jarvis: {t}")
         hud.resposta(t)
         hud.orbe("falando")
-        await asyncio.to_thread(boca.falar, t)
+        volume = config.NOITE_VOLUME if noite.dormindo() and not alto else None  # à noite, baixinho
+        await asyncio.to_thread(boca.falar, t, volume=volume)
         hud.orbe("pensando")  # pode vir mais um trecho; quem chamou decide o próximo estado
 
     # Recados do PC chegam numa thread: guardam na fila e interrompem a espera do "Jarvis".
@@ -187,9 +231,13 @@ async def modo_voz() -> None:
         ouvido.interromper()
 
     servidor_local.iniciar(recado)
-    hud.iniciar(abrir_tela=config.ABRIR_HUD)
+    hud.iniciar(abrir_tela=config.ABRIR_HUD, dormindo=noite.dormindo())
     habilidades.MARCA.unlink(missing_ok=True)  # ligou sem erro: a habilidade nova fica
-    await falar(f"Jarvis online, {config.NOME_USUARIO}.")
+    if noite.dormindo():  # reiniciou de noite: volta dormindo, em silêncio
+        print("[noite] liguei no modo noite: tela apagada, só escutando 'Jarvis'.")
+        await asyncio.to_thread(noite.apagar_tela)
+    else:
+        await falar(f"Jarvis online, {config.NOME_USUARIO}.")
     print('\nDiga "E aí, Jarvis" ou "Bom dia, Jarvis" (ou Ctrl+Alt+J no PC). Ctrl+C encerra.\n')
     ouvido.descartar_audio()
     memoria.iniciar_relogio(recado)
@@ -216,6 +264,15 @@ async def modo_voz() -> None:
                 await responder(cerebro, texto, falar)
         ouvido.descartar_audio()
 
+    volta_a_dormir: threading.Timer | None = None
+
+    def apagar_de_novo() -> None:
+        """Chamado só no modo noite, alguns minutos depois de ele chamar o Jarvis de madrugada."""
+        if noite.dormindo():
+            hud.dormir()
+            noite.apagar_tela()
+            print("[noite] sem uso: tela apagada de novo.")
+
     while True:
         hud.orbe("aguardando")
         antes = await asyncio.to_thread(ouvido.esperar_wake_word)
@@ -224,9 +281,17 @@ async def modo_voz() -> None:
             acordou = False
             while not recados.empty():
                 evento, texto_recado = recados.get_nowait()
-                if evento == "aviso":
+                if noite.deixar_para_manha(evento, texto_recado):
+                    print(f"[noite] guardado para o bom dia: {texto_recado}")
+                    continue
+                if evento == "noite_volta":
+                    await asyncio.to_thread(apagar_de_novo)
+                elif evento == "aviso":
                     hud.pergunta("")
-                    await falar(f"{config.NOME_USUARIO.capitalize()}, {texto_recado}")
+                    alarme = noite.dormindo()  # à noite só chega aqui o que é alarme: volume normal
+                    if alarme:
+                        bip()
+                    await falar(f"{config.NOME_USUARIO.capitalize()}, {texto_recado}", alto=alarme)
                 elif evento == "agua":
                     await lembrar_agua()
                 elif evento == "rotina":
@@ -237,7 +302,15 @@ async def modo_voz() -> None:
             if not acordou:
                 continue
             antes, no_pc = [], True
-        bip()
+        if volta_a_dormir:  # chamou de novo: o relógio para apagar recomeça no fim da conversa
+            volta_a_dormir.cancel()
+            volta_a_dormir = None
+        if noite.dormindo():  # chamou de madrugada: acende, atende baixinho e depois apaga sozinho
+            await asyncio.to_thread(noite.ligar_tela)
+            hud.acordar()
+            bip(suave=True)
+        else:
+            bip()
         hud.orbe("ouvindo")
         print("[ouvindo]")
         texto = await asyncio.to_thread(ouvido.transcrever, antes, 5000)
@@ -258,11 +331,19 @@ async def modo_voz() -> None:
             if habilidades.reiniciar:
                 await cerebro.desligar()
                 return
+            if noite.pediu_dormir(norm):  # acabou de dar boa noite: não fica escutando a TV
+                break
             ouvido.descartar_audio()
             hud.orbe("ouvindo")
             print("[ouvindo continuação]")
             texto = await asyncio.to_thread(ouvido.transcrever, [], 7000)
 
+        if noite.dormindo():
+            volta_a_dormir = threading.Timer(config.NOITE_VOLTA_MIN * 60, recado, ("noite_volta", ""))
+            volta_a_dormir.daemon = True
+            volta_a_dormir.start()
+        else:
+            await entregar_guardados(cerebro, falar)
         ouvido.descartar_audio()
         print("[aguardando 'Jarvis']")
 

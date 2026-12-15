@@ -44,9 +44,27 @@ class Ouvido:
         self._antes: deque[np.ndarray] = deque(maxlen=PRE_ROLL)
         self._interrompido = threading.Event()
         self._pico = 3000.0
-        self._stream = sd.InputStream(samplerate=TAXA, channels=1, dtype="int16",
-                                      blocksize=QUADRO, callback=self._chegou_audio)
-        self._stream.start()
+        self._stream = self._abrir_microfone()
+
+    def _abrir_microfone(self):
+        stream = sd.InputStream(samplerate=TAXA, channels=1, dtype="int16",
+                                blocksize=QUADRO, callback=self._chegou_audio)
+        stream.start()
+        return stream
+
+    def _reabrir(self) -> None:
+        """O microfone parou de mandar som (o notebook suspendeu ou o fone saiu): abre de novo."""
+        print("[voz] o microfone parou; reabrindo...")
+        try:
+            self._stream.close()
+        except Exception:
+            pass
+        try:
+            sd._terminate()
+            sd._initialize()  # relê a lista de microfones
+            self._stream = self._abrir_microfone()
+        except Exception as erro:
+            print(f"[voz] ainda sem microfone: {erro}")
 
     def _chegou_audio(self, dados, quadros, tempo, status) -> None:
         self._fila.put(self._amplificar(dados[:, 0]))
@@ -75,6 +93,7 @@ class Ouvido:
     def esperar_wake_word(self) -> list[np.ndarray] | None:
         """Bloqueia até ouvir "Jarvis"; devolve o áudio dos segundos anteriores.
         Devolve None se alguém chamou interromper()."""
+        sem_som = 0
         while True:
             if self._interrompido.is_set():
                 self._interrompido.clear()
@@ -82,7 +101,12 @@ class Ouvido:
             try:
                 quadro = self._fila.get(timeout=0.2)
             except queue.Empty:
+                sem_som += 1
+                if sem_som >= 25:  # 5 s sem nenhum som chegando: microfone morto
+                    self._reabrir()
+                    sem_som = 0
                 continue
+            sem_som = 0
             self._antes.append(quadro)
             nota = max(self._wake.predict(quadro).values())
             if nota >= config.LIMIAR_WAKE:
@@ -155,12 +179,13 @@ class Boca:
         self._sintetizador = speechsdk.SpeechSynthesizer(speech_config=cfg, audio_config=saida)
 
     def falar(self, texto: str, voz: str | None = None, tom: str | None = None,
-              ritmo: str | None = None) -> None:
+              ritmo: str | None = None, volume: str | None = None) -> None:
         voz = voz or config.VOZ
+        vol = f' volume="{escape(volume)}"' if volume else ""  # modo noite: mais baixo
         ssml = (
             '<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="pt-BR">'
             f'<voice name="{voz}"><prosody pitch="{tom or config.VOZ_TOM}" '
-            f'rate="{ritmo or config.VOZ_RITMO}">{_pronuncia(escape(texto))}</prosody></voice></speak>'
+            f'rate="{ritmo or config.VOZ_RITMO}"{vol}>{_pronuncia(escape(texto))}</prosody></voice></speak>'
         )
         r = self._sintetizador.speak_ssml_async(ssml).get()
         if r.reason == speechsdk.ResultReason.Canceled:
@@ -168,7 +193,16 @@ class Boca:
             print(f"[azure] voz falhou: {detalhe.reason} {detalhe.error_details}")
 
 
-def bip() -> None:
+def bip(suave: bool = False) -> None:
+    if suave:  # modo noite: um "tic" baixinho no lugar do bip
+        try:
+            t = np.arange(int(0.09 * 44100)) / 44100
+            onda = np.sin(2 * np.pi * 660 * t) * np.hanning(len(t)) * 0.06
+            sd.play(onda.astype(np.float32), 44100)
+            sd.wait()
+        except Exception:
+            pass
+        return
     try:
         import winsound
         winsound.Beep(880, 110)

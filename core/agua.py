@@ -13,6 +13,7 @@ from datetime import datetime, timedelta
 
 import config
 import memoria
+import noite
 
 FRASES = {
     "mordomo": [
@@ -92,8 +93,8 @@ def devido(ativo: bool, agora: datetime | None = None) -> bool:
     global _proximo, _nivel
     agora = agora or datetime.now()
     with _trava:
-        if not ligado() or not _no_horario(agora):
-            _proximo, _nivel = None, 0
+        if not ligado() or not _no_horario(agora) or noite.dormindo():
+            _proximo, _nivel = None, 0  # no "bom dia" o relógio recomeça do zero
             return False
         if _proximo is None:
             _proximo = agora + timedelta(minutes=config.AGUA_INTERVALO)

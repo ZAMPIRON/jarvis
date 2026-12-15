@@ -65,6 +65,7 @@ def _banco() -> sqlite3.Connection:
         CREATE TABLE IF NOT EXISTS ajustes (chave TEXT PRIMARY KEY, valor TEXT);
         CREATE TABLE IF NOT EXISTS uso_ia (id INTEGER PRIMARY KEY, quando TEXT, ia TEXT, origem TEXT,
                                            entrada INT, cache_lida INT, cache_criada INT, saida INT);
+        CREATE TABLE IF NOT EXISTS sono (id INTEGER PRIMARY KEY, dormiu TEXT, acordou TEXT);
         CREATE TABLE IF NOT EXISTS limite_ia (tipo TEXT PRIMARY KEY, utilizacao REAL, reseta INT, quando TEXT);
     """)
     return con

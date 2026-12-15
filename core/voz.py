@@ -89,6 +89,25 @@ class Ouvido:
                 self._wake.reset()
                 return list(self._antes)
 
+    def esperar_voz(self, segundos: float) -> list[np.ndarray] | None:
+        """Escuta local, sem Azure: devolve o começo da fala assim que alguém falar, ou None.
+        Assim o áudio só vai para a Azure quando há voz (poupa a cota grátis)."""
+        antes: deque[np.ndarray] = deque(maxlen=12)
+        piso, altos = None, 0
+        limite = time.monotonic() + segundos
+        while time.monotonic() < limite:
+            try:
+                quadro = self._fila.get(timeout=0.2)
+            except queue.Empty:
+                continue
+            antes.append(quadro)
+            volume = float(np.sqrt(np.mean(quadro.astype(np.float32) ** 2)))
+            piso = volume if piso is None else min(piso, volume)
+            altos = altos + 1 if volume > max(900.0, piso * 3) else 0
+            if altos >= 3:
+                return list(antes)
+        return None
+
     def transcrever(self, antes: list[np.ndarray], silencio_inicial_ms: int) -> str:
         """Transcreve um pedido. Devolve "" se ninguém falou."""
         cfg = _config_azure()

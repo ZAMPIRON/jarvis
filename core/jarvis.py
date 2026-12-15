@@ -12,6 +12,7 @@ import queue
 from datetime import datetime
 
 import acoes
+import agua
 import comandos_locais
 import config
 import habilidades
@@ -52,6 +53,10 @@ async def responder(cerebro: Cerebro, texto: str, falar, no_pc: bool = False) ->
             await falar(f"Confirmado. {await asyncio.to_thread(acoes.confirmar)}")
             return
         acoes.cancelar()  # ele pediu outra coisa: a ação antiga não vale mais
+
+    if (sobre_agua := agua.responder(norm)):  # resolvido aqui, sem gastar o Claude
+        await falar(sobre_agua)
+        return
 
     nota = acoes.tirar_nota()
 
@@ -123,6 +128,11 @@ async def modo_texto() -> None:
             hud.pergunta("")
             hud.resposta(texto)
             print(f"\n[aviso] {texto}\nVocê: ", end="", flush=True)
+        elif evento == "agua":
+            if frase := agua.avisar():
+                hud.pergunta("")
+                hud.resposta(frase)
+                print(f"\nJarvis: {frase}\nVocê: ", end="", flush=True)
         elif evento == "rotina":
             asyncio.run_coroutine_threadsafe(rodar_rotina(cerebro, texto, imprimir), loop)
         else:
@@ -131,6 +141,7 @@ async def modo_texto() -> None:
     servidor_local.iniciar(recado)
     hud.iniciar(abrir_tela=False)  # no modo texto o painel fica disponível, sem tela cheia
     memoria.iniciar_relogio(recado)
+    agua.iniciar_relogio(recado)
     habilidades.MARCA.unlink(missing_ok=True)  # ligou sem erro: a habilidade nova fica
     print("Jarvis (texto). 'nova conversa' limpa o contexto, 'sair' encerra.\n")
     while True:
@@ -180,6 +191,28 @@ async def modo_voz() -> None:
     print('\nDiga "E aí, Jarvis" ou "Bom dia, Jarvis" (ou Ctrl+Alt+J no PC). Ctrl+C encerra.\n')
     ouvido.descartar_audio()
     memoria.iniciar_relogio(recado)
+    agua.iniciar_relogio(recado)
+
+    async def lembrar_agua() -> None:
+        """Fala o aviso e escuta a resposta sem precisar de "Jarvis". Só chega aqui entre conversas."""
+        frase = agua.avisar()
+        if not frase:
+            return
+        hud.pergunta("")
+        await falar(frase)
+        ouvido.descartar_audio()
+        hud.orbe("ouvindo")
+        comeco = await asyncio.to_thread(ouvido.esperar_voz, 12)
+        if comeco is not None:
+            texto = await asyncio.to_thread(ouvido.transcrever, comeco, 3000)
+            print(f"Você: {texto}")
+            norm = normalizar(texto)
+            # Sem "Jarvis", só vale resposta sobre água (TV ou conversa alheia são ignoradas)
+            if resposta := agua.responder(norm):
+                await falar(resposta)
+            elif "jarvis" in norm and not so_chamou(norm):
+                await responder(cerebro, texto, falar)
+        ouvido.descartar_audio()
 
     while True:
         hud.orbe("aguardando")
@@ -192,6 +225,8 @@ async def modo_voz() -> None:
                 if evento == "aviso":
                     hud.pergunta("")
                     await falar(f"{config.NOME_USUARIO.capitalize()}, {texto_recado}")
+                elif evento == "agua":
+                    await lembrar_agua()
                 elif evento == "rotina":
                     await rodar_rotina(cerebro, texto_recado, falar)
                 else:

@@ -91,6 +91,16 @@ def ping() -> dict:
     return {"ok": True}
 
 
+def segundos_ocioso() -> float:
+    """Há quanto tempo ninguém mexe no mouse ou teclado (só o tempo, nada do que foi digitado)."""
+    class Ultima(ctypes.Structure):
+        _fields_ = [("cbSize", ctypes.c_uint), ("dwTime", ctypes.c_uint)]
+
+    u = Ultima(ctypes.sizeof(Ultima), 0)
+    ctypes.windll.user32.GetLastInputInfo(ctypes.byref(u))
+    return ((ctypes.windll.kernel32.GetTickCount() - u.dwTime) & 0xFFFFFFFF) / 1000
+
+
 @app.get("/status", dependencies=[Depends(autorizar)])
 def status() -> dict:
     disco = psutil.disk_usage("C:\\" if sys.platform == "win32" else "/")
@@ -98,7 +108,7 @@ def status() -> dict:
     resumo = (f"PC principal: CPU {cpu}%, memória {mem}%, "
               f"disco C: {disco.percent}% usado ({disco.free // 2**30} GB livres).")
     return {"resumo": resumo, "cpu": round(cpu), "memoria": round(mem), "disco": round(disco.percent),
-            "livre_gb": disco.free // 2**30}
+            "livre_gb": disco.free // 2**30, "ocioso_s": round(segundos_ocioso())}
 
 
 class PedidoAbrir(BaseModel):

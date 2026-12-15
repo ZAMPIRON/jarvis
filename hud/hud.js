@@ -204,6 +204,10 @@ async function atualizar() {
     mostrarTarefas(e.tarefas);
     mostrarMaquinas(e);
     mostrarGoogle(e);
+    if (e.agua) {
+      $("t-agua").textContent = `Água ${e.agua.hoje}/${e.agua.meta}`;
+      bolinha("b-agua", e.agua.hoje >= e.agua.meta ? CORES.verde : CORES.acento);
+    }
     mostrarMusica(e.musica);
   } catch (_) {
     bolinha("b-notebook", CORES.vermelho);

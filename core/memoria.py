@@ -61,6 +61,8 @@ def _banco() -> sqlite3.Connection:
         CREATE TABLE IF NOT EXISTS lembretes (id INTEGER PRIMARY KEY, quando TEXT, texto TEXT, ativo INT DEFAULT 1);
         CREATE TABLE IF NOT EXISTS rotinas (id INTEGER PRIMARY KEY, dias TEXT, hora TEXT, pedido TEXT,
                                             ultima TEXT DEFAULT '', ativo INT DEFAULT 1);
+        CREATE TABLE IF NOT EXISTS agua (id INTEGER PRIMARY KEY, quando TEXT);
+        CREATE TABLE IF NOT EXISTS ajustes (chave TEXT PRIMARY KEY, valor TEXT);
     """)
     return con
 

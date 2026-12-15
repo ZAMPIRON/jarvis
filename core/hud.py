@@ -86,6 +86,8 @@ def _maquinas() -> None:
                 "disco": round(psutil.disk_usage("C:\\").percent)}
     if bateria:
         notebook.update(bateria=round(bateria.percent), carregando=bool(bateria.power_plugged))
+    import agua
+    _guardar(agua={"hoje": agua.copos_hoje(), "meta": agua.meta()})
     import pc
     status = pc.dados("/status")
     _guardar(notebook=notebook, pc=status if status and "cpu" in status else None,

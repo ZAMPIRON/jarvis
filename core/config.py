@@ -42,3 +42,14 @@ LIMIAR_WAKE = float(os.getenv("JARVIS_LIMIAR_WAKE", "0.35"))  # 0 a 1; menor = a
 GANHO_MAX = float(os.getenv("JARVIS_GANHO_MAX", "6"))  # quanto o microfone pode ser amplificado
 # Quanto silêncio (ms) encerra o pedido. Ele faz pausas para pensar: 800 cortava a frase no meio.
 PAUSA_FALA_MS = int(os.getenv("JARVIS_PAUSA_FALA_MS", "2500"))
+
+# Lembrete de água (core/agua.py). Mude no .env; minutos e horários HH:MM.
+AGUA_LIGADA = os.getenv("JARVIS_AGUA", "1") != "0"
+AGUA_INTERVALO = int(os.getenv("JARVIS_AGUA_INTERVALO", "60"))
+AGUA_INSISTIR = int(os.getenv("JARVIS_AGUA_INSISTIR", "2"))
+AGUA_ADIAR = int(os.getenv("JARVIS_AGUA_ADIAR", "5"))
+AGUA_INICIO = os.getenv("JARVIS_AGUA_INICIO", "08:00")
+AGUA_FIM = os.getenv("JARVIS_AGUA_FIM", "22:00")
+AGUA_TOM = os.getenv("JARVIS_AGUA_TOM", "mordomo")  # mordomo ou gentil
+AGUA_META = int(os.getenv("JARVIS_AGUA_META", "8"))  # copos por dia (também muda por voz)
+AGUA_ATIVO = int(os.getenv("JARVIS_AGUA_ATIVO", "10"))  # minutos sem mouse/teclado = ausente

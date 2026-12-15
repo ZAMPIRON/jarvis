@@ -53,3 +53,10 @@ AGUA_FIM = os.getenv("JARVIS_AGUA_FIM", "22:00")
 AGUA_TOM = os.getenv("JARVIS_AGUA_TOM", "mordomo")  # mordomo ou gentil
 AGUA_META = int(os.getenv("JARVIS_AGUA_META", "8"))  # copos por dia (também muda por voz)
 AGUA_ATIVO = int(os.getenv("JARVIS_AGUA_ATIVO", "10"))  # minutos sem mouse/teclado = ausente
+
+# Ajudante do Gustavo (prazos, só leitura). A senha fica só no .env.
+AJUDANTE_URL = os.getenv("JARVIS_AJUDANTE_URL", "https://zampiron.github.io/ajudante-do-gustavo/").rstrip("/") + "/"
+AJUDANTE_USUARIO = os.getenv("JARVIS_AJUDANTE_USUARIO", "gustavo")
+AJUDANTE_SENHA = os.getenv("JARVIS_AJUDANTE_SENHA", "")
+# Alerta do limite do Claude Pro (porcentagem)
+LIMITE_ALERTA = int(os.getenv("JARVIS_LIMITE_ALERTA", "80"))

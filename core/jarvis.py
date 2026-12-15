@@ -75,13 +75,15 @@ async def responder(cerebro: Cerebro, texto: str, falar, no_pc: bool = False) ->
             acoes.executar_ou_pedir("habilidade", "instalar a habilidade nova", habilidades.instalar)
         await falar(fala)
         return
+    origem = "conversa"
     if "bom dia" in norm:
         pedido = f'{PEDIDO_BRIEFING}\n(Ele disse: "{texto}")'
+        origem = "briefing"
     elif so_chamou(norm):
         await falar(f"Pois não, {config.NOME_USUARIO}?")
         return
     else:
-        local = comandos_locais.responder(texto)
+        local = await asyncio.to_thread(comandos_locais.responder, texto)  # prazos podem ir à internet
         if local:
             await falar(local)
             return
@@ -91,7 +93,7 @@ async def responder(cerebro: Cerebro, texto: str, falar, no_pc: bool = False) ->
                   "ações sem lugar dito são no PC, onde='pc'.)\n" + pedido)
     if nota:
         pedido = f"(Nota do sistema: {nota})\n{pedido}"
-    async for trecho in cerebro.perguntar(f"{_agora()}\n{pedido}"):
+    async for trecho in cerebro.perguntar(f"{_agora()}\n{pedido}", origem):
         await falar(trecho)
 
 
@@ -109,7 +111,7 @@ async def rodar_rotina(cerebro: Cerebro, tarefa: str, falar) -> None:
     hud.orbe("pensando")
     pedido = (f"{_agora()}\n(Nota do sistema: está na hora de uma rotina que ele criou. Faça e avise "
               f"em uma frase.)\n{tarefa}")
-    async for trecho in cerebro.perguntar(pedido):
+    async for trecho in cerebro.perguntar(pedido, "rotina"):
         await falar(trecho)
 
 

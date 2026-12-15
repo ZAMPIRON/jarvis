@@ -7,6 +7,7 @@ import psutil
 from claude_agent_sdk import create_sdk_mcp_server, tool
 
 import acoes
+import ajudante
 import config
 import google_conta
 import habilidades
@@ -14,6 +15,7 @@ import memoria
 import musica
 import notebook
 import pc
+import uso_ia
 
 CODIGOS_CLIMA = {
     0: "céu limpo", 1: "quase limpo", 2: "parcialmente nublado", 3: "nublado",
@@ -385,13 +387,29 @@ async def spotify_transferir(args: dict) -> dict:
                        musica.transferir, args["dispositivo"])
 
 
+@tool("prazos_ajudante",
+      "Prazos do site Ajudante do Gustavo (faculdades dos EUA e tarefas pedidas pela família), só leitura. "
+      "Devolve os atrasados e os pendentes de hoje até hoje+dias-1: dias=1 só hoje, dias=2 hoje e amanhã; "
+      "para 'esta semana' conte os dias até domingo pela data da nota do sistema.", {"dias": int})
+async def prazos_ajudante(args: dict) -> dict:
+    dias = max(1, min(int(args.get("dias", 7) or 7), 60))
+    return _texto(await asyncio.to_thread(ajudante.texto_periodo, dias))
+
+
+@tool("uso_claude", "Quantos pedidos e tokens o Jarvis usou do Claude hoje e na semana, e quanto do limite do "
+      "Pro já foi usado (só se o Claude informou; nunca invente porcentagem).", {})
+async def uso_claude(args: dict) -> dict:
+    return _texto(await asyncio.to_thread(uso_ia.texto_falado))
+
+
 TODAS = [clima, status_notebook, status_pc, agenda, emails_nao_lidos, buscar_contato, enviar_email,
          listar_apps, abrir_app, fechar_app, volume, bloquear_tela, desligar, cancelar_desligamento,
          abrir_site, buscar_arquivos, abrir_arquivo, mover_arquivo, mandar_para_lixeira,
          aviso_pc, tarefa_pc, tarefas_pc,
          lembrar, ver_memorias, esquecer, criar_lembrete, criar_rotina,
          ver_lembretes_e_rotinas, cancelar_lembrete_ou_rotina,
-         spotify_tocar, spotify_controlar, spotify_tocando_agora, spotify_dispositivos, spotify_transferir]
+         spotify_tocar, spotify_controlar, spotify_tocando_agora, spotify_dispositivos, spotify_transferir,
+         prazos_ajudante, uso_claude]
 
 # Habilidades criadas por voz (habilidades/*.py)
 _TIPOS = {"texto": "string", "inteiro": "integer", "numero": "number", "simnao": "boolean"}

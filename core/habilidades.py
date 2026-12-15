@@ -130,13 +130,20 @@ a palavra IMPOSSIVEL e o motivo em uma frase."""
 
 
 async def _pedir_ao_claude_code(texto: str) -> str:
-    from claude_agent_sdk import AssistantMessage, ClaudeAgentOptions, TextBlock, query
+    from claude_agent_sdk import (AssistantMessage, ClaudeAgentOptions, RateLimitEvent, ResultMessage,
+                                  TextBlock, query)
+
+    import uso_ia
 
     opcoes = ClaudeAgentOptions(model=config.MODELO_PADRAO, tools=[], setting_sources=[], max_turns=1)
     partes = []
     async for msg in query(prompt=texto, options=opcoes):
         if isinstance(msg, AssistantMessage):
             partes += [b.text for b in msg.content if isinstance(b, TextBlock)]
+        elif isinstance(msg, ResultMessage):
+            uso_ia.registrar(msg.usage, "habilidade")
+        elif isinstance(msg, RateLimitEvent):
+            uso_ia.registrar_limite(msg.rate_limit_info)
     return "".join(partes)
 
 

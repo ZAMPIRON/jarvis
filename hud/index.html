@@ -90,7 +90,12 @@
       </section>
       <section class="card" style="flex: 1; min-height: 0; overflow: hidden">
         <h2>AGENDA DE HOJE</h2>
-        <div id="agenda" style="display: flex; flex-direction: column; gap: 10px"><div class="vazio">carregando…</div></div>
+        <div id="agenda" style="display: flex; flex-direction: column; gap: 6px"><div class="vazio">carregando…</div></div>
+      </section>
+      <section class="card" style="padding: 12px 18px">
+        <h2 style="margin-bottom: 8px">CLAUDE · USO DO JARVIS</h2>
+        <div id="limites" style="display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px"></div>
+        <div id="tokens" style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px"></div>
       </section>
     </div>
 
@@ -107,15 +112,21 @@
     </div>
 
     <div style="display: flex; flex-direction: column; gap: 16px; min-height: 0">
-      <section class="card">
+      <section class="card" style="flex: none">
         <div style="display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 12px">
           <h2 style="margin: 0">E-MAILS IMPORTANTES</h2><span id="emails-total" style="font-size: 12px; color: var(--ambar)"></span>
         </div>
         <div id="emails" style="display: flex; flex-direction: column; gap: 10px"><div class="vazio">carregando…</div></div>
       </section>
-      <section class="card" style="flex: 1; min-height: 0; overflow: hidden">
+      <section class="card" style="flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column">
+        <div style="display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 10px">
+          <h2 style="margin: 0">PRAZOS · AJUDANTE</h2><span id="prazos-atrasados" style="font-size: 12px; color: var(--vermelho)"></span>
+        </div>
+        <div id="prazos" style="display: flex; flex-direction: column; gap: 6px; min-height: 0; overflow: hidden"><div class="vazio">carregando…</div></div>
+      </section>
+      <section id="card-tarefas" class="card" hidden style="flex: none; max-height: 150px; overflow: hidden">
         <h2>TAREFAS DO PC</h2>
-        <div id="tarefas" style="display: flex; flex-direction: column; gap: 12px"><div class="vazio">Nenhuma tarefa no PC.</div></div>
+        <div id="tarefas" style="display: flex; flex-direction: column; gap: 12px"></div>
       </section>
     </div>
   </main>

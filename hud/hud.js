@@ -66,7 +66,7 @@ function mostrarAgenda(lista, erro) {
   const proximo = lista.findIndex((ev) => ev.inicio && new Date(ev.inicio).getTime() > agora);
   trocar($("agenda"), lista.slice(0, 5).map((ev, i) => {
     const destaque = i === proximo;
-    const linha = el("div", `display:flex;gap:14px;align-items:flex-start;padding:10px 12px;border-radius:10px;background:${destaque ? "#0C2530" : "transparent"}`);
+    const linha = el("div", `display:flex;gap:14px;align-items:flex-start;padding:7px 12px;border-radius:10px;background:${destaque ? "#0C2530" : "transparent"}`);
     linha.append(el("span", `font-family:'JetBrains Mono',monospace;font-size:14px;min-width:46px;color:${destaque ? CORES.acento : "#C9D6E2"}`, ev.hora));
     const caixa = el("div", "min-width:0");
     caixa.append(el("div", "font-size:14px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis", ev.titulo));
@@ -98,8 +98,9 @@ function mostrarEmails(emails, erro) {
 }
 
 function mostrarTarefas(lista) {
-  if (!lista || !lista.length) { const v = el("div", "", "Nenhuma tarefa no PC."); v.className = "vazio"; trocar($("tarefas"), [v]); return; }
-  const recentes = lista.slice(-4).reverse();
+  $("card-tarefas").hidden = !lista || !lista.length;  // sem tarefa, o espaço fica para os prazos
+  if (!lista || !lista.length) return;
+  const recentes = lista.slice(-2).reverse();
   trocar($("tarefas"), recentes.map((t) => {
     const cor = { pronta: CORES.verde, falhou: CORES.vermelho, rodando: CORES.acento }[t.estado] || CORES.apagado;
     const item = el("div", "min-width:0");
@@ -112,6 +113,74 @@ function mostrarTarefas(lista) {
     barra.append(enchimento);
     item.append(topo, barra);
     return item;
+  }));
+}
+
+function quandoPrazo(p) {
+  if (p.dias === 0) return "hoje";
+  if (p.dias === 1) return "amanhã";
+  if (p.dias < 0) return `há ${-p.dias} dia${p.dias === -1 ? "" : "s"}`;
+  if (p.dias <= 30) return `em ${p.dias} dias`;
+  const [a, m, d] = p.data.split("-");
+  return `${d}/${m}`;
+}
+
+function mostrarPrazos(pz) {
+  $("prazos-atrasados").textContent = pz && pz.atrasados ? `${pz.atrasados} atrasado${pz.atrasados === 1 ? "" : "s"}` : "";
+  if (!pz || !pz.lista) {
+    const v = el("div", "", pz && pz.erro ? `Ajudante: ${pz.erro}.` : "carregando…"); v.className = "vazio";
+    trocar($("prazos"), [v]); return;
+  }
+  if (!pz.lista.length) { const v = el("div", "", "Nenhum prazo pendente."); v.className = "vazio"; trocar($("prazos"), [v]); return; }
+  const itens = pz.lista.map((p) => {
+    const perto = p.dias <= 2;
+    const cor = p.atrasado ? CORES.vermelho : perto ? CORES.ambar : "#C9D6E2";
+    const linha = el("div", `display:flex;gap:10px;align-items:baseline;padding:5px 8px;border-radius:8px;min-width:0;` +
+      (p.atrasado ? "background:rgba(248,113,113,.12);border-left:3px solid #F87171" : ""));
+    linha.append(el("span", `font-family:'JetBrains Mono',monospace;font-size:12px;min-width:62px;flex:none;color:${cor}`, quandoPrazo(p)));
+    const caixa = el("div", "min-width:0");
+    caixa.append(el("div", `font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:${p.atrasado ? "#FECACA" : "#E6EEF5"}`,
+      (p.uni ? `${p.uni} · ` : "") + p.texto));
+    linha.append(caixa);
+    return linha;
+  });
+  if (pz.erro) { const v = el("div", "font-size:11px;color:#F59E0B", `Sem a nuvem do Ajudante: ${pz.erro}.`); itens.unshift(v); }
+  trocar($("prazos"), itens);
+}
+
+function formatarTokens(n) {
+  if (n >= 1e6) return `${(n / 1e6).toFixed(1).replace(".", ",")} mi`;
+  if (n >= 1e3) return `${Math.round(n / 1e3)} mil`;
+  return String(n);
+}
+
+function mostrarUso(u) {
+  if (!u) return;
+  if (!u.limites.length) {
+    const v = el("div", "font-size:12px;color:#8FA3B5", "Limite do Pro: aparece depois da próxima resposta do Claude.");
+    trocar($("limites"), [v]);
+  } else {
+    trocar($("limites"), u.limites.map((l) => {
+      const cor = l.alerta ? CORES.vermelho : l.pct >= 60 ? CORES.ambar : CORES.acento;
+      const caixa = el("div");
+      const topo = el("div", "display:flex;justify-content:space-between;font-size:12px");
+      topo.append(el("span", `color:${l.alerta ? CORES.vermelho : "#C9D6E2"}`, `${l.alerta ? "⚠ " : ""}Limite ${l.janela}`));
+      topo.append(el("span", `font-family:'JetBrains Mono',monospace;color:${cor}`, `${l.pct}%`));
+      const barra = el("div"); barra.className = "barra"; barra.style.marginTop = "3px";
+      barra.append(el("div", `width:${Math.min(l.pct, 100)}%;background:${cor}`));
+      caixa.append(topo, barra);
+      caixa.title = `renova ${l.renova} · lido às ${l.lido}`;
+      return caixa;
+    }));
+  }
+  const c = u.claude;
+  trocar($("tokens"), [["Hoje", c.hoje], ["Semana", c.semana], ["Mês", c.mes]].map(([nome, s]) => {
+    const caixa = el("div", "background:#0E1822;border-radius:8px;padding:5px 8px");
+    caixa.append(el("div", "font-size:10px;letter-spacing:.12em;color:#8FA3B5", nome.toUpperCase()));
+    caixa.append(el("div", "font-family:'JetBrains Mono',monospace;font-size:12px;margin-top:2px", `${formatarTokens(s.entrada)} entrada`));
+    caixa.append(el("div", "font-family:'JetBrains Mono',monospace;font-size:12px", `${formatarTokens(s.saida)} saída`));
+    caixa.append(el("div", "font-size:11px;color:#8FA3B5", `${s.pedidos} pedido${s.pedidos === 1 ? "" : "s"}`));
+    return caixa;
   }));
 }
 
@@ -202,6 +271,8 @@ async function atualizar() {
     mostrarAgenda(e.agenda, e.google_erro);
     mostrarEmails(e.emails, e.google_erro);
     mostrarTarefas(e.tarefas);
+    mostrarPrazos(e.prazos);
+    mostrarUso(e.uso);
     mostrarMaquinas(e);
     mostrarGoogle(e);
     if (e.agua) {

@@ -2,7 +2,8 @@
 
 - Só escuta em 127.0.0.1 (o próprio notebook) e confere o cabeçalho Host: nada sai pela rede.
 - Uma thread atualiza os dados em ritmos diferentes, sem gastar o Claude Pro:
-  máquinas a cada 5 s, Spotify e tarefas a cada 15 s, agenda e e-mails a cada 5 min, clima a cada 15 min.
+  máquinas a cada 5 s, Spotify, tarefas e uso do Claude a cada 15 s, agenda e e-mails a cada 5 min,
+  prazos do Ajudante a cada 10 min, clima a cada 15 min.
 - O jarvis.py avisa o estado do orbe (aguardando, ouvindo, pensando, falando) e a conversa.
 - A página (hud/index.html + hud/hud.js) só usa textContent: assunto de e-mail nunca vira código.
 """
@@ -101,7 +102,21 @@ def _spotify_e_tarefas() -> None:
     _guardar(musica=musica.tocando_para_hud(), tarefas=(tarefas or {}).get("lista"))
 
 
-RITMOS = [(_maquinas, 5), (_spotify_e_tarefas, 15), (_google, 300), (_clima, 900)]
+def _uso_claude() -> None:
+    import uso_ia
+    _guardar(uso=uso_ia.resumo())
+
+
+def _prazos() -> None:
+    import ajudante
+    try:
+        _guardar(prazos=ajudante.para_hud())
+    except ajudante.SemAjudante as erro:
+        _guardar(prazos={"lista": None, "atrasados": 0, "erro": str(erro)})
+
+
+RITMOS = [(_maquinas, 5), (_spotify_e_tarefas, 15), (_uso_claude, 15), (_google, 300), (_prazos, 600),
+          (_clima, 900)]
 
 
 def _coletar_sempre() -> None:
